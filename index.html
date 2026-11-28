@@ -3575,7 +3575,7 @@ async function salvaCompilaPeriodoTurni() {
       if (!soloFeriali || (giornoSettimana>=1 && giornoSettimana<=5)) {
         const dataStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
         const esistenti = await supa(`turni_cas?operatore_email=eq.${encodeURIComponent(email)}&data=eq.${dataStr}&limit=1`) || [];
-        const payload = { operatore_email: email, operatore_nome: nome, data: dataStr, tipo, ora_inizio: oraInizio, ora_fine: oraFine, note: null };
+        const payload = { operatore_email: email, operatore_nome: nome, data: dataStr, tipo, ora_inizio: oraInizio, ora_fine: oraFine, note: null, origine: null };
         if (esistenti.length > 0) {
           await supa(`turni_cas?id=eq.${esistenti[0].id}`, {method:'PATCH', body: JSON.stringify(payload)});
         } else {
@@ -3631,7 +3631,8 @@ async function salvaTurnoCAS() {
     tipo,
     ora_inizio: senzaOrario ? null : document.getElementById('turno-ora-inizio').value,
     ora_fine: senzaOrario ? null : document.getElementById('turno-ora-fine').value,
-    note: document.getElementById('turno-note').value||null
+    note: document.getElementById('turno-note').value||null,
+    origine: null
   };
   try {
     if(_turnoEditId) {
@@ -5109,6 +5110,15 @@ async function gestisciRichiestaFerie(id, esito) {
     })});
     if(esito==='Approvata') {
       await popolaTurniDaFerie(r);
+      // Avviso a tutti: "Ferie approvate" / "Permesso concesso" (i giorni scritti qui non finiscono nella mail "Cambio turni")
+      const isFerie = r.tipo === 'Ferie';
+      const ggmm = (d) => { const [,m,g] = String(d).split('-'); return `${g}/${m}`; };
+      const quando = r.data_inizio === r.data_fine ? `il ${ggmm(r.data_inizio)}` : `dal ${ggmm(r.data_inizio)} al ${ggmm(r.data_fine)}`;
+      const esc = (t) => String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;">
+<p><b>${esc(r.operatore_nome)}</b>: ${isFerie?'ferie':'permesso'} ${quando}.</p>
+<p>I turni sono già aggiornati su <a href="https://approdocas.it">Approdo</a>.</p></div>`;
+      inviaEmailApprodo('educatori@coopmetis.com', isFerie ? 'Ferie approvate' : 'Permesso concesso', html);
     }
     renderCasFerie(document.getElementById('content-cas'));
   } catch(e) { alert('Errore: '+e.message); }
@@ -5127,7 +5137,8 @@ async function popolaTurniDaFerie(richiesta) {
       tipo: richiesta.tipo,
       ora_inizio: null,
       ora_fine: null,
-      note: 'Da richiesta ferie/permesso approvata'
+      note: 'Da richiesta ferie/permesso approvata',
+      origine: 'ferie'
     };
     if(esistenti.length > 0) {
       await supa(`turni_cas?id=eq.${esistenti[0].id}`, {method:'PATCH', body: JSON.stringify(payload)});
