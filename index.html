@@ -1164,7 +1164,7 @@ const REG_SEZIONI = {
   calendario_personale_cas:'Calendario personale', calendario_coordinatore_cas:'Calendario coordinatore',
   riunioni_cas:'Riunioni', odg_riunioni_cas:'Ordine del giorno', richieste_ferie_cas:'Permessi e ferie',
   richieste_cambio_accompagnatore_cas:'Cambio accompagnatore', clio_prenotazioni:'Auto Clio',
-  pec_atti:'Atti PEC', utenti:'Utenti', criticita_cas:'Criticità', report_decadi:'Report amministrazione', report_diario:'Diario report'
+  pec_atti:'Atti PEC', utenti:'Utenti', criticita_cas:'Criticità', report_decadi:'Report amministrazione', report_diario:'Diario report', reperibilita_cas:'Reperibilità'
 };
 const REG_AZIONI = {
   accesso:      { testo:'Accesso',      cls:'badge-blue' },
@@ -2126,6 +2126,19 @@ async function renderMioCalendarioCAS(el) {
 
     const accompagnamenti = await supa(`appuntamenti_cas?operatore_accompagnatore=eq.${encodeURIComponent(operatoreVisto.nome)}&data_ora=gte.${iniISO}T00:00:00&data_ora=lte.${fineISO}T23:59:59&order=data_ora`) || [];
     const personali = await supa(`calendario_personale_cas?operatore_email=eq.${encodeURIComponent(operatoreVisto.email)}&data_ora=gte.${iniISO}T00:00:00&data_ora=lte.${fineISO}T23:59:59&order=data_ora`) || [];
+    // Reperibilità: visibile nel calendario solo se il mese dei turni è pubblicato (o per chi gestisce i turni).
+    const giorniReperibile = new Set();
+    try {
+      let mesePub = SESSION.utente.email === 's.demartino@coopmetis.com' || isCoordinatore;
+      if (!mesePub) {
+        try { const pr = await supa(`turni_pubblicazioni?anno=eq.${_mioCalAnno}&mese=eq.${_mioCalMese+1}&limit=1`) || []; mesePub = !!(pr[0] && pr[0].pubblicato); }
+        catch(e) { mesePub = true; }
+      }
+      if (mesePub) {
+        const rep = await supa(`reperibilita_cas?operatore_email=eq.${encodeURIComponent(operatoreVisto.email)}&data=gte.${iniISO}&data=lte.${fineISO}`) || [];
+        rep.forEach(r => giorniReperibile.add(r.data));
+      }
+    } catch(e) {}
 
     // Un accompagnamento che l'operatore ha già scritto lui nel suo calendario (stessa ora, stesso ospite, stesso tipo) non viene ripetuto: resta solo la sua riga.
     const _norm = (t) => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -2176,6 +2189,7 @@ async function renderMioCalendarioCAS(el) {
       const dataStr = `${data.getFullYear()}-${String(data.getMonth()+1).padStart(2,'0')}-${String(data.getDate()).padStart(2,'0')}`;
       return `<div ${staGuardandoIlProprio?`onclick="nuovoAppuntamentoPersonaleCAS('${dataStr}')"`:''} style="min-height:92px;background:var(--card);border:1px solid ${isOggi?'var(--accent2)':'var(--border)'};border-radius:6px;padding:6px;cursor:${staGuardandoIlProprio?'pointer':'default'};display:flex;flex-direction:column;gap:3px;">
         <div style="font-size:.78rem;font-weight:${isOggi?'700':'500'};color:${isOggi?'var(--accent2)':'var(--text)'};">${data.getDate()}</div>
+        ${giorniReperibile.has(dataStr)?`<div style="background:#f59e0b;color:#fff;border-radius:4px;padding:2px 5px;font-size:.7rem;font-weight:700;">📞 Reperibile</div>`:''}
         ${eventi.map(ev=>{
           const dEv = new Date(ev.dato.data_ora);
           const ora = ev.tipo==='accompagnamento' && ev.dato.ora_da_definire ? 'ora ?' : dEv.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
@@ -2220,7 +2234,7 @@ async function renderMioCalendarioCAS(el) {
         <div style="width:120px;"></div>
       </div>
 
-      <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px;">🛂 Questura · ⚖️ Commissione · 👨‍⚖️ Avvocato · 🏥 Sanitario (assegnati da Approdo, non modificabili qui) · 🟢 Appuntamenti personali · 🧭 Da Calendario Coordinatore (modificabile solo da lì)</div>
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px;">🛂 Questura · ⚖️ Commissione · 👨‍⚖️ Avvocato · 🏥 Sanitario (assegnati da Approdo, non modificabili qui) · 🟢 Appuntamenti personali · 🧭 Da Calendario Coordinatore (modificabile solo da lì) · 📞 Reperibilità (dai Turni)</div>
 
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px;">
         ${['Lun','Mar','Mer','Gio','Ven','Sab','Dom'].map(g=>`<div style="text-align:center;font-size:.75rem;color:var(--muted);font-weight:600;padding:4px 0;">${g}</div>`).join('')}
@@ -3376,6 +3390,8 @@ async function renderCasTurni(el) {
     }
 
     const turni = await supa(`turni_cas?data=gte.${dataInizio}&data=lte.${dataFine}`) || [];
+    let reperibili = [];
+    try { reperibili = await supa(`reperibilita_cas?data=gte.${dataInizio}&data=lte.${dataFine}`) || []; } catch(e) {}
 
     let bannerPub = '';
     if(puoModificare && !pubErrore) {
@@ -3440,11 +3456,25 @@ async function renderCasTurni(el) {
                 }).join('')}
               </tr>
             `).join('')}
+            <tr>
+              <td style="padding:8px 12px;background:#fff7ed;font-weight:700;position:sticky;left:0;z-index:1;border-top:2px solid #f59e0b;border-bottom:1px solid var(--border);">📞 Reperibilità</td>
+              ${giorni.map(g=>{
+                const dataStr = `${anno}-${String(mese+1).padStart(2,'0')}-${String(g).padStart(2,'0')}`;
+                const r = reperibili.find(x=>x.data===dataStr);
+                const click = puoModificare ? `onclick="apriReperibilitaCAS('${dataStr}')"` : '';
+                return `<td style="padding:2px;background:#fff7ed;border-top:2px solid #f59e0b;border-bottom:1px solid var(--border);border-right:1px solid var(--border);">
+                  <div ${click} title="${r?('Reperibile: '+r.operatore_nome+(r.note?' · '+r.note:'')):''}" style="cursor:${puoModificare?'pointer':'default'};border-radius:4px;padding:3px 2px;text-align:center;min-height:28px;background:${r?'#f59e0b':'transparent'};font-size:.68rem;font-weight:700;color:${r?'#fff':'var(--muted)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    ${r?r.operatore_nome.slice(0,6):'·'}
+                  </div>
+                </td>`;
+              }).join('')}
+            </tr>
           </tbody>
         </table>
       </div>
       <div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;">
         ${[['Mattina','Mattina'],['Pomeriggio','Pomeriggio'],['Personalizzato','Personalizzato'],['M1','M1'],['M2','M2'],['M2bis','M2bis'],['M3','M3'],['M4','M4'],['M5','M5'],['PUC','PUC 8-13'],['A1','A1 2h'],['A2','A2 2h'],['A3','A3 2h'],['Permesso','Permesso'],['ML','ML (malattia)'],['Ferie','Ferie'],['Riposo','Riposo']].map(([t,l])=>`<span style="display:flex;align-items:center;gap:4px;"><span style="width:14px;height:14px;background:${turnoColore(t)};border-radius:3px;display:inline-block;"></span> ${l}</span>`).join('')}
+        <span style="display:flex;align-items:center;gap:4px;"><span style="width:14px;height:14px;background:#f59e0b;border-radius:3px;display:inline-block;"></span> Reperibile</span>
       </div>
     `;
   } catch(e) { el.innerHTML=`<div style="color:var(--danger);padding:20px;">Errore: ${e.message}</div>`; }
@@ -3610,6 +3640,34 @@ async function salvaTurnoCAS() {
       await supa('turni_cas',{method:'POST',body:JSON.stringify(payload)});
     }
     closeModal('modal-turno-cas');
+    renderCasTurni(document.getElementById('content-cas'));
+  } catch(e) { alert('Errore: '+e.message); }
+}
+
+// ── REPERIBILITÀ: un operatore per giorno, riga in fondo ai turni ──
+let _repData = null;
+async function apriReperibilitaCAS(data) {
+  _repData = data;
+  let r = null;
+  try { r = ((await supa(`reperibilita_cas?data=eq.${data}&limit=1`)) || [])[0] || null; } catch(e) {}
+  document.getElementById('rep-modal-title').textContent = `Reperibilità · ${new Date(data+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'2-digit',month:'long'})}`;
+  const sel = document.getElementById('rep-operatore');
+  sel.innerHTML = '<option value="">— Nessuno —</option>' + OPERATORI_CAS.map(o=>`<option value="${o.email}" ${r&&r.operatore_email===o.email?'selected':''}>${o.nome}</option>`).join('');
+  document.getElementById('rep-note').value = r && r.note ? r.note : '';
+  openModal('modal-reperibilita-cas');
+}
+async function salvaReperibilitaCAS() {
+  const email = document.getElementById('rep-operatore').value;
+  const note = document.getElementById('rep-note').value.trim() || null;
+  try {
+    if (!email) {
+      await supa(`reperibilita_cas?data=eq.${_repData}`, {method:'DELETE', prefer:'return=minimal'});
+    } else {
+      const op = OPERATORI_CAS.find(o=>o.email===email);
+      await supa('reperibilita_cas?on_conflict=data', {method:'POST', prefer:'resolution=merge-duplicates,return=representation',
+        body: JSON.stringify({ data:_repData, operatore_email:email, operatore_nome:op?op.nome:email, note, aggiornato_il:new Date().toISOString() })});
+    }
+    closeModal('modal-reperibilita-cas');
     renderCasTurni(document.getElementById('content-cas'));
   } catch(e) { alert('Errore: '+e.message); }
 }
@@ -5966,6 +6024,19 @@ async function salvaTrasferimento() {
       <button class="btn btn-ghost" onclick="closeModal('modal-turno-cas')">Annulla</button>
       <button class="btn btn-ghost" style="color:var(--danger);" onclick="if(_turnoEditId){eliminaTurnoCAS(_turnoEditId);closeModal('modal-turno-cas');}else{closeModal('modal-turno-cas');}">🗑️ Elimina</button>
       <button class="btn btn-primary" onclick="salvaTurnoCAS()">💾 Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL REPERIBILITÀ CAS -->
+<div class="modal-overlay" id="modal-reperibilita-cas">
+  <div class="modal">
+    <h3>📞 <span id="rep-modal-title">Reperibilità</span></h3>
+    <div class="form-group"><label>Operatore reperibile</label><select id="rep-operatore"></select></div>
+    <div class="form-group"><label>Note</label><input id="rep-note" placeholder="Opzionale (es. fascia oraria)"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-reperibilita-cas')">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaReperibilitaCAS()">💾 Salva</button>
     </div>
   </div>
 </div>
