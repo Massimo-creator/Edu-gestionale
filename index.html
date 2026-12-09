@@ -4966,7 +4966,7 @@ async function aggiornaStatoManutenzione(id, stato) {
 }
 
 // Una segnalazione la può eliminare chi l'ha fatta (per esempio un doppione) oppure il coordinatore.
-// Lo stesso controllo è ripetuto nel database, con la regola di cancellazione su manutenzioni_cas.
+// Il controllo è solo nella pagina: oggi le regole del database su manutenzioni_cas permettono tutto a tutti.
 function puoEliminareSegnalazione(s) {
   if (!SESSION || SESSION.sola_lettura) return false;
   if (SESSION.is_coordinatore_cas) return true;
