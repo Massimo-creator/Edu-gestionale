@@ -4868,6 +4868,7 @@ async function renderCasManutenzioni(el) {
                 ${s.stato!=='Sospesa'&&s.stato!=='Risolta'?`<button class="btn btn-ghost" style="font-size:.85rem;padding:10px 12px;width:100%;color:var(--warn);" onclick="aggiornaStatoManutenzione('${s.id}','Sospesa')">⏸ Sospendi</button>`:''} 
                 ${s.stato==='Sospesa'?`<button class="btn btn-ghost" style="font-size:.85rem;padding:10px 12px;width:100%;" onclick="aggiornaStatoManutenzione('${s.id}','Aperta')">↩ Riapri</button>`:''}
               </div>`:''}
+            ${puoEliminareSegnalazione(s)?`<button class="btn btn-ghost" style="font-size:.78rem;padding:6px 10px;width:100%;margin-top:6px;color:var(--danger);" onclick="eliminaSegnalazioneManutenzione('${s.id}')" title="Elimina la segnalazione (per esempio un doppione)">🗑 Elimina</button>`:''}
           </div>
         </div>
       </div>`;
@@ -4960,6 +4961,27 @@ async function salvaManutenzioneCAS() {
 async function aggiornaStatoManutenzione(id, stato) {
   try {
     await supa(`manutenzioni_cas?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({stato,updated_at:new Date().toISOString()})});
+    showPageCAS('cas-manutenzioni');
+  } catch(e){alert('Errore: '+e.message);}
+}
+
+// Una segnalazione la può eliminare chi l'ha fatta (per esempio un doppione) oppure il coordinatore.
+// Il controllo è solo nella pagina: oggi le regole del database su manutenzioni_cas permettono tutto a tutti.
+function puoEliminareSegnalazione(s) {
+  if (!SESSION || SESSION.sola_lettura) return false;
+  if (SESSION.is_coordinatore_cas) return true;
+  const mia = (SESSION.utente && SESSION.utente.email || '').toLowerCase();
+  return !!mia && (s.segnalato_da || '').toLowerCase() === mia;
+}
+
+async function eliminaSegnalazioneManutenzione(id) {
+  if (!confirm('Eliminare questa segnalazione? L\'operazione non si può annullare.')) return;
+  try {
+    const eliminate = await supa(`manutenzioni_cas?id=eq.${id}`, {method:'DELETE'});
+    if (!eliminate || eliminate.length === 0) {
+      alert('Non è stato possibile eliminare la segnalazione: puoi eliminare solo quelle che hai fatto tu.');
+      return;
+    }
     showPageCAS('cas-manutenzioni');
   } catch(e){alert('Errore: '+e.message);}
 }
