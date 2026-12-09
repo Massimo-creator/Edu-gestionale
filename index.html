@@ -896,7 +896,7 @@ function mostraAppCAS() {
   <div class="nav-item" onclick="showPageCAS('cas-manutenzioni')" style="padding-left:24px;"><span class="ico">🔧</span> Segnalazioni</div>
 
   <div style="padding:10px 16px 4px;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin-top:4px;">Équipe</div>
-  <div class="nav-item" onclick="showPageCAS('cas-trasferimenti')" style="padding-left:24px;"><span class="ico">🔀</span> Trasferimenti</div>
+  <div class="nav-item" onclick="showPageCAS('cas-trasferimenti')" style="padding-left:24px;"><span class="ico">🔀</span> Trasferimenti e segnalazioni SAI</div>
   <div class="nav-item" onclick="showPageCAS('cas-equipe')" style="padding-left:24px;"><span class="ico">👥</span> Riunioni d'équipe</div>
 
   <div style="padding:10px 16px 4px;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin-top:4px;">Progetti</div>
@@ -1122,7 +1122,7 @@ function showPageCAS(page) {
   if (page === 'cas-report-amm' && !SESSION.is_coordinatore_cas) return;
   _casPaginaAttuale = page;
   document.querySelectorAll('#sidebar-cas .nav-item').forEach(el => el.classList.remove('active'));
-  const titles = { 'cas-dashboard':'Dashboard','cas-strutture':'Strutture e Ospiti','cas-calendario':'Appuntamenti Questura','cas-commissioni':'Commissioni e Ricorsi','cas-sanitari':'Visite mediche ed esami','cas-avvocato':'Appuntamenti Avvocato','cas-accompagnamenti':'Accompagnamenti','cas-mio-calendario':'Mio Calendario','cas-calendario-mensile-accompagnamenti':'Calendario Mensile Accompagnamenti','cas-calendario-coordinatore':'Calendario Coordinatore','cas-equipe':'Riunioni d\'équipe','cas-turni':'Turni Operatori','cas-ferie':'Permessi e Ferie','cas-manutenzioni':'Segnalazioni Manutenzione','cas-trasferimenti':'Trasferimenti Interni','cas-progetti':'Progetti','cas-report-accompagnamenti':'Report Accompagnamenti','cas-clio':'Auto Clio','cas-registro':'Registro attività','cas-report-amm':'Report amministrazione','cas-chat':'Chat casi' };
+  const titles = { 'cas-dashboard':'Dashboard','cas-strutture':'Strutture e Ospiti','cas-calendario':'Appuntamenti Questura','cas-commissioni':'Commissioni e Ricorsi','cas-sanitari':'Visite mediche ed esami','cas-avvocato':'Appuntamenti Avvocato','cas-accompagnamenti':'Accompagnamenti','cas-mio-calendario':'Mio Calendario','cas-calendario-mensile-accompagnamenti':'Calendario Mensile Accompagnamenti','cas-calendario-coordinatore':'Calendario Coordinatore','cas-equipe':'Riunioni d\'équipe','cas-turni':'Turni Operatori','cas-ferie':'Permessi e Ferie','cas-manutenzioni':'Segnalazioni Manutenzione','cas-trasferimenti':'Trasferimenti e segnalazioni SAI','cas-progetti':'Progetti','cas-report-accompagnamenti':'Report Accompagnamenti','cas-clio':'Auto Clio','cas-registro':'Registro attività','cas-report-amm':'Report amministrazione','cas-chat':'Chat casi' };
   document.getElementById('cas-page-title').textContent = titles[page] || page;
   const content = document.getElementById('content-cas');
   if (page === 'cas-calendario-coordinatore') { _calCoordMese = new Date().getMonth(); _calCoordAnno = new Date().getFullYear(); renderCalendarioCoordinatoreCAS(content); }
@@ -5712,14 +5712,25 @@ async function salvaPocketMoney(invia) {
 const STATI_TRASFERIMENTO = ['Richiesto internamente','In discussione interna','Accettato internamente','Respinto internamente','Inviato in Prefettura (PEC)','Trasferimento autorizzato','Trasferimento respinto','Trasferimento effettuato'];
 const STATO_COL = {'Richiesto internamente':'var(--muted)','In discussione interna':'var(--warn)','Accettato internamente':'var(--accent2)','Respinto internamente':'var(--danger)','Inviato in Prefettura (PEC)':'var(--accent)','Trasferimento autorizzato':'#8b5cf6','Trasferimento respinto':'var(--danger)','Trasferimento effettuato':'var(--accent2)'};
 
+// Pagina "Trasferimenti e segnalazioni SAI": due schede, i trasferimenti interni e le segnalazioni SAI
+let _trasfScheda = 'trasferimenti';
+function schedeTrasferimentiSAI(attiva, nSai) {
+  const stile = (on) => `font-size:.85rem;padding:8px 14px;${on?'':'opacity:.75;'}`;
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
+    <button class="btn ${attiva==='trasferimenti'?'btn-primary':'btn-ghost'}" style="${stile(attiva==='trasferimenti')}" onclick="_trasfScheda='trasferimenti';showPageCAS('cas-trasferimenti')">🔀 Trasferimenti interni</button>
+    <button class="btn ${attiva==='sai'?'btn-primary':'btn-ghost'}" style="${stile(attiva==='sai')}" onclick="_trasfScheda='sai';showPageCAS('cas-trasferimenti')">📨 Segnalazioni SAI${nSai!=null?` (${nSai})`:''}</button>
+  </div>`;
+}
+
 async function renderCasTrasferimenti(el) {
+  if (_trasfScheda === 'sai') return renderSegnalazioniSAI(el);
   el.innerHTML = '<div style="color:var(--muted);padding:40px;text-align:center;">Caricamento...</div>';
   try {
     const trasferimenti = await supa('trasferimenti_cas?order=created_at.desc') || [];
     const strutture = SESSION.strutture_cas || [];
     const mapS = {}; strutture.forEach(s=>mapS[s.id]=s.nome);
 
-    el.innerHTML = `
+    el.innerHTML = schedeTrasferimentiSAI('trasferimenti', null) + `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
         <h2 style="font-size:1.1rem;">🔀 Trasferimenti Interni</h2>
         ${SESSION.is_coordinatore_cas?`<button class="btn btn-primary" onclick="nuovoTrasferimento()">+ Nuovo</button>`:''}
@@ -5749,6 +5760,137 @@ async function renderCasTrasferimenti(el) {
         }).join('')}
     `;
   } catch(e){el.innerHTML=`<div style="color:var(--danger);padding:20px;">Errore: ${e.message}</div>`;}
+}
+
+// ===================== SEGNALAZIONI SAI =====================
+// Elenco degli ospiti segnalati per l'inserimento in un progetto SAI (tabella segnalazioni_sai).
+// Lo vedono tutti gli utenti CAS; inserisce, modifica ed elimina solo il coordinatore.
+const SAI_STATI = ['In lavorazione','Posto assegnato','Inserito nel SAI','Dimesso dal CAS','Rifiutata','Annullata'];
+const SAI_STATI_CHIUSI = ['Inserito nel SAI','Dimesso dal CAS','Rifiutata','Annullata'];
+const SAI_COL = {'In lavorazione':'var(--warn)','Posto assegnato':'var(--accent)','Inserito nel SAI':'var(--accent2)','Dimesso dal CAS':'#64748b','Rifiutata':'var(--danger)','Annullata':'#94a3b8'};
+let _saiEditId = null;
+let _saiOspiti = [];
+
+function escSAI(t) { return String(t==null?'':t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function dataITSAI(d) { if(!d) return '—'; const [y,m,g] = String(d).slice(0,10).split('-'); return `${g}/${m}/${y}`; }
+
+async function renderSegnalazioniSAI(el) {
+  el.innerHTML = '<div style="color:var(--muted);padding:40px;text-align:center;">Caricamento...</div>';
+  try {
+    const lista = await supa('segnalazioni_sai?order=data_segnalazione.asc.nullslast,created_at.asc') || [];
+    const mapS = {}; (SESSION.strutture_cas||[]).forEach(s=>mapS[s.id]=s.nome);
+    const oggi = new Date(); oggi.setHours(0,0,0,0);
+    const aperte = lista.filter(s=>!SAI_STATI_CHIUSI.includes(s.stato));
+    const chiuse = lista.filter(s=>SAI_STATI_CHIUSI.includes(s.stato));
+    const coord = SESSION.is_coordinatore_cas && !SESSION.sola_lettura;
+    const card = (s) => {
+      const col = SAI_COL[s.stato]||'var(--muted)';
+      let attesa = '';
+      if (s.data_segnalazione && !SAI_STATI_CHIUSI.includes(s.stato)) {
+        const gg = Math.round((oggi - new Date(s.data_segnalazione+'T00:00:00'))/86400000);
+        if (gg >= 0) attesa = `<span style="font-size:.78rem;color:${gg>60?'var(--danger)':'var(--muted)'};">⏳ in attesa da ${gg} ${gg===1?'giorno':'giorni'}</span>`;
+      }
+      const det = [
+        s.id_segnalazione ? `ID ${escSAI(s.id_segnalazione)}` : '',
+        s.codice_progetto ? escSAI(s.codice_progetto) : '',
+        s.tipo_posto ? escSAI(s.tipo_posto) : ''
+      ].filter(Boolean).join(' · ');
+      return `<div class="card" style="padding:14px 16px;margin-bottom:10px;border-left:4px solid ${col};">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:220px;">
+            <div style="font-weight:700;font-size:1rem;${s.ospite_id?'cursor:pointer;':''}" ${s.ospite_id?`onclick="apriOspiteCAS('${s.ospite_id}')" title="Apri la scheda dell'ospite"`:''}>👤 ${escSAI(s.ospite_nome)}</div>
+            <div style="font-size:.82rem;color:var(--muted);margin-top:3px;">🏠 ${escSAI(mapS[s.struttura_id]||'—')} · 📅 segnalato il ${dataITSAI(s.data_segnalazione)}${s.segnalato_da?` · da ${escSAI(s.segnalato_da)}`:''}</div>
+            ${det?`<div style="font-size:.82rem;margin-top:3px;">📨 ${det}</div>`:''}
+            ${s.note?`<div style="font-size:.82rem;color:var(--muted);margin-top:4px;">📝 ${escSAI(s.note)}</div>`:''}
+          </div>
+          <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+            <div style="font-weight:700;color:${col};font-size:.82rem;background:${col}18;padding:4px 10px;border-radius:20px;">${escSAI(s.stato)}</div>
+            ${attesa}
+            ${coord?`<div><button class="btn btn-ghost" style="font-size:.75rem;padding:3px 8px;" onclick="modificaSegnalazioneSAI('${s.id}')">✏️ Aggiorna</button> <button class="btn btn-ghost" style="font-size:.75rem;padding:3px 8px;color:var(--danger);" onclick="eliminaSegnalazioneSAI('${s.id}')">🗑️ Elimina</button></div>`:''}
+          </div>
+        </div>
+      </div>`;
+    };
+    el.innerHTML = schedeTrasferimentiSAI('sai', aperte.length) + `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap;">
+        <h2 style="font-size:1.1rem;">📨 Segnalazioni SAI</h2>
+        ${coord?`<button class="btn btn-primary" onclick="nuovaSegnalazioneSAI()">+ Nuova segnalazione</button>`:''}
+      </div>
+      <div style="font-size:.82rem;color:var(--muted);margin-bottom:14px;">${aperte.length} ${aperte.length===1?'segnalazione aperta':'segnalazioni aperte'}, in ordine di data: le più vecchie in alto.</div>
+      ${aperte.length===0?'<div class="card" style="padding:30px;text-align:center;color:var(--muted);">Nessuna segnalazione SAI aperta</div>':aperte.map(card).join('')}
+      ${chiuse.length>0?`<details style="margin-top:14px;"><summary style="cursor:pointer;color:var(--muted);font-size:.85rem;padding:8px 0;">Concluse (${chiuse.length})</summary><div style="margin-top:10px;opacity:.75;">${chiuse.map(card).join('')}</div></details>`:''}
+    `;
+  } catch(e){ el.innerHTML=`<div style="color:var(--danger);padding:20px;">Errore: ${escSAI(e.message)}</div>`; }
+}
+
+async function caricaOspitiSAI() {
+  _saiOspiti = await supa('ospiti_cas?select=id,nome,cognome,struttura_id,attivo&order=cognome,nome') || [];
+}
+
+function riempiFormSAI(s) {
+  const sel = document.getElementById('sai-ospite');
+  const visibili = _saiOspiti.filter(o => o.attivo || (s && o.id === s.ospite_id));
+  sel.innerHTML = '<option value="">Scegli l\'ospite</option>' + visibili.map(o=>`<option value="${o.id}" ${s&&o.id===s.ospite_id?'selected':''}>${escSAI((o.cognome||'')+' '+(o.nome||''))}${o.attivo?'':' (non più in accoglienza)'}</option>`).join('');
+  document.getElementById('sai-data').value = s&&s.data_segnalazione || new Date().toISOString().split('T')[0];
+  document.getElementById('sai-id').value = s&&s.id_segnalazione || '';
+  document.getElementById('sai-progetto').value = s&&s.codice_progetto || '';
+  document.getElementById('sai-tipo').value = s&&s.tipo_posto || '';
+  document.getElementById('sai-da').value = s&&s.segnalato_da || '';
+  document.getElementById('sai-stato').innerHTML = SAI_STATI.map(x=>`<option ${s&&s.stato===x?'selected':''}>${x}</option>`).join('');
+  document.getElementById('sai-note').value = s&&s.note || '';
+  document.getElementById('sai-modal-title').textContent = s ? 'Aggiorna segnalazione SAI' : 'Nuova segnalazione SAI';
+}
+
+async function nuovaSegnalazioneSAI() {
+  _saiEditId = null;
+  try { await caricaOspitiSAI(); } catch(e) { alert('Errore: '+e.message); return; }
+  riempiFormSAI(null);
+  openModal('modal-segnalazione-sai');
+}
+
+async function modificaSegnalazioneSAI(id) {
+  try {
+    const res = await supa(`segnalazioni_sai?id=eq.${id}&limit=1`) || [];
+    if (!res.length) return;
+    await caricaOspitiSAI();
+    _saiEditId = id;
+    riempiFormSAI(res[0]);
+    openModal('modal-segnalazione-sai');
+  } catch(e) { alert('Errore: '+e.message); }
+}
+
+async function salvaSegnalazioneSAI() {
+  const ospiteId = document.getElementById('sai-ospite').value;
+  const o = _saiOspiti.find(x=>x.id===ospiteId);
+  if (!o) { alert('Scegli l\'ospite.'); return; }
+  const payload = {
+    ospite_id: o.id,
+    ospite_nome: `${o.cognome||''} ${o.nome||''}`.trim(),
+    struttura_id: o.struttura_id || null,
+    data_segnalazione: document.getElementById('sai-data').value || null,
+    id_segnalazione: document.getElementById('sai-id').value.trim() || null,
+    codice_progetto: document.getElementById('sai-progetto').value.trim() || null,
+    tipo_posto: document.getElementById('sai-tipo').value.trim() || null,
+    segnalato_da: document.getElementById('sai-da').value.trim() || null,
+    stato: document.getElementById('sai-stato').value,
+    note: document.getElementById('sai-note').value.trim() || null,
+    updated_at: new Date().toISOString()
+  };
+  try {
+    if (_saiEditId) await supa(`segnalazioni_sai?id=eq.${_saiEditId}`, {method:'PATCH', body:JSON.stringify(payload)});
+    else await supa('segnalazioni_sai', {method:'POST', body:JSON.stringify(payload)});
+    closeModal('modal-segnalazione-sai');
+    _trasfScheda = 'sai';
+    showPageCAS('cas-trasferimenti');
+  } catch(e) { alert('Errore: '+e.message); }
+}
+
+async function eliminaSegnalazioneSAI(id) {
+  if (!confirm('Eliminare questa segnalazione SAI? L\'operazione non si può annullare.')) return;
+  try {
+    await supa(`segnalazioni_sai?id=eq.${id}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}});
+    showPageCAS('cas-trasferimenti');
+  } catch(e) { alert('Errore: '+e.message); }
 }
 
 let _trasferimentoEditId = null;
@@ -6153,6 +6295,32 @@ async function salvaTrasferimento() {
 </div>
 
 <!-- MODAL TRASFERIMENTO -->
+<div class="modal-overlay" id="modal-segnalazione-sai">
+  <div class="modal">
+    <h3>📨 <span id="sai-modal-title">Nuova segnalazione SAI</span></h3>
+    <div class="form-group"><label>Ospite *</label><select id="sai-ospite"></select></div>
+    <div class="grid g2">
+      <div class="form-group"><label>Data segnalazione</label><input id="sai-data" type="date"></div>
+      <div class="form-group"><label>Stato</label><select id="sai-stato"></select></div>
+    </div>
+    <div class="grid g2">
+      <div class="form-group"><label>ID segnalazione</label><input id="sai-id" placeholder="es. 3446"></div>
+      <div class="form-group"><label>Codice progetto</label><input id="sai-progetto" placeholder="es. PR-RN-2"></div>
+    </div>
+    <div class="grid g2">
+      <div class="form-group"><label>Tipo di posto</label><input id="sai-tipo" list="sai-tipi" placeholder="es. Singolo, DM"></div>
+      <div class="form-group"><label>Segnalato da</label><input id="sai-da" list="sai-enti" placeholder="es. Prefettura di Rimini"></div>
+    </div>
+    <datalist id="sai-tipi"><option>Singolo</option><option>Nucleo familiare</option><option>DM (disagio mentale)</option><option>Vulnerabili (problematiche sanitarie)</option><option>LGBTI</option><option>MSNA</option></datalist>
+    <datalist id="sai-enti"><option>Prefettura di Rimini</option><option>Metis (Piattaforma SAI)</option><option>Comune di Rimini (Rete assistenza extra UE)</option></datalist>
+    <div class="form-group"><label>Note</label><textarea id="sai-note" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:.85rem;resize:vertical;"></textarea></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-segnalazione-sai')">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaSegnalazioneSAI()">💾 Salva</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-trasferimento-cas">
   <div class="modal">
     <h3>🔀 <span id="tr-modal-title">Trasferimento Interno</span></h3>
