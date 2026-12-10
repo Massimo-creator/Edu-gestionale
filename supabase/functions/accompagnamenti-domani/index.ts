@@ -22,6 +22,17 @@ const EMAIL_MASSIMO = "m.andreoni@coopmetis.com";
 //   delle Questure senza accompagnatore (o "In autonomia"), con i relativi certificati.
 const ORA_INVIO = 13; // ora di Roma alla quale parte la mail
 
+// Appuntamenti per cui l'avviso, con le dichiarazioni di ospitalità, è già stato mandato in anticipo:
+// la mail del giorno prima li salta (non rigenera né rimanda i certificati).
+// 10/12/2026, decisione di Massimo: Questura di martedì 15/12 ore 8:30 con Ylenia, mandati a Ylenia il 10/12.
+const AVVISO_GIA_INVIATO = new Set<string>([
+  "21cfac31-9756-41a6-9b5e-517a22f56405", // Ataur Ataur
+  "33986df1-4e68-4c79-85a1-48326a429c0d", // Hamza Ali
+  "53487464-a2b5-4c3c-9262-6764942adc7f", // Hoque Md Rajaul
+  "d1ffecd7-81eb-4ded-ac18-fd84ff0dcf52", // Miah Mamun
+  "e8727eea-fe94-4c44-9a34-4ff365e00b78", // Barry Ousmane
+]);
+
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
 const fmtGiorno = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -155,7 +166,7 @@ Deno.serve(async (req: Request) => {
   }
 
   // deno-lint-ignore no-explicit-any
-  const delGiorno = (appuntamenti || []).filter((a: any) => giorni.includes(dataItaliaISO(new Date(a.data_ora))) && a.stato !== "Annullato");
+  const delGiorno = (appuntamenti || []).filter((a: any) => giorni.includes(dataItaliaISO(new Date(a.data_ora))) && a.stato !== "Annullato" && !AVVISO_GIA_INVIATO.has(a.id));
   // deno-lint-ignore no-explicit-any
   const operatoreDi = (a: any) => String(a.operatore_accompagnatore ?? "").trim();
   // deno-lint-ignore no-explicit-any
