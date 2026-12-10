@@ -800,7 +800,7 @@ function mostraAppCAS() {
       var nome = SESSION.utente.nome || SESSION.utente.email || '';
       var isSimona = SESSION.utente.email === 's.demartino@coopmetis.com';
       var isMax = SESSION.utente.email === 'm.ceccaroli@coopmetis.com';
-      var ruolo = SESSION.sola_lettura ? 'Amministrazione · sola lettura' : SESSION.is_coordinatore_cas ? 'Coordinatore' : isSimona ? 'Responsabile RU' : isMax ? 'Manutentore e responsabile della sicurezza' : 'Educatore';
+      var ruolo = SESSION.sola_lettura ? 'Amministrazione · sola lettura' : SESSION.is_coordinatore_cas ? 'Coordinatore' : isSimona ? 'Responsabile RU' : isMax ? 'Responsabile della manutenzione e della sicurezza' : 'Educatore';
       SESSION.is_simona = isSimona;
       SESSION.is_max = isMax;
       var topbar = document.getElementById('cas-topbar-user');
@@ -4858,7 +4858,7 @@ async function clioSalvaRiconsegna(id) {
 // Tabelle: sicurezza_controlli, lavori_cas, segnalazioni_manutentore, manutenzioni_note (+ manutenzioni_cas,
 // turni_cas, richieste_ferie_cas, calendario_personale_cas). Il coordinatore apre lo stesso quadro dal menu.
 const MAX_EMAIL = 'm.ceccaroli@coopmetis.com';
-const MAX_RUOLO_LABEL = 'Manutentore e responsabile della sicurezza';
+const MAX_RUOLO_LABEL = 'Responsabile della manutenzione e della sicurezza';
 let _maxDati = null;
 
 function escM(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
