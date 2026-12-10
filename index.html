@@ -1585,6 +1585,7 @@ const STILE_TIPO_ACC = {
   'Ricorso': {colore:'#db2777', etichetta:'Ricorso'},
   'Avvocato': {colore:'#475569', etichetta:'Avvocato'},
   'Visita medica': {colore:'#0d9488', etichetta:'Visita medica'},
+  "Centro per l'impiego": {colore:'#16a34a', etichetta:"Centro per l'impiego"},
 };
 const COLORE_ALTRO_ACC = '#f59e0b';
 const COLORE_NON_OPERATORE_ACC = '#94a3b8';
@@ -1974,6 +1975,7 @@ async function renderAccompagnamentiCAS(el) {
       'Ricorso': {colore:'#db2777', icona:'📋'},
       'Avvocato': {colore:'#475569', icona:'👨\u200d⚖️'},
       'Visita medica': {colore:'#0d9488', icona:'🏥'},
+      "Centro per l'impiego": {colore:'#16a34a', icona:'💼'},
     };
     const stileDi = (tipo) => stiliTipo[tipo] || {colore:'#64748b', icona:'📌'};
 
@@ -2160,6 +2162,7 @@ async function renderMioCalendarioCAS(el) {
       'Commissione Territoriale': ['commission','audizione'],
       'Ricorso': ['ricorso','udienza','tribunale'],
       'Avvocato': ['avv'],
+      "Centro per l'impiego": ['impiego','cpi'],
     };
     const _minuto = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()} ${d.getHours()}:${d.getMinutes()}`; };
     const giaScrittoDaLui = (a) => {
@@ -2212,6 +2215,7 @@ async function renderMioCalendarioCAS(el) {
               'Ricorso': {colore:'#db2777', icona:'📋', etichetta:'Ricorso'},
               'Avvocato': {colore:'#475569', icona:'👨\u200d⚖️', etichetta:'Avvocato'},
               'Visita medica': {colore:'#0d9488', icona:'🏥', etichetta:'Sanitario'},
+              "Centro per l'impiego": {colore:'#16a34a', icona:'💼', etichetta:'CPI'},
             }[ev.dato.tipo] || {colore:'#64748b', icona:'📌', etichetta: ev.dato.tipo || 'Altro'};
             return `<div style="background:${stileTipo.colore};color:#fff;border-radius:4px;padding:2px 5px;font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${stileTipo.etichetta} — ${ev.dato.ospite_nome||ev.dato.titolo}">${stileTipo.icona} ${stileTipo.etichetta} ${ora} ${ev.dato.ospite_nome||ev.dato.titolo}</div>`;
           }
@@ -2950,7 +2954,7 @@ async function renderCasCalendario(el) {
 }
 
 function tipoAppuntamentoIcon(tipo) {
-  const map = {'Questura':'🏛️','Commissione Territoriale':'⚖️','Avvocato':'👨‍⚖️','Visita medica':'🏥','Ricorso':'📋','Altro':'📌'};
+  const map = {'Questura':'🏛️','Commissione Territoriale':'⚖️','Avvocato':'👨‍⚖️','Visita medica':'🏥','Ricorso':'📋',"Centro per l'impiego":'💼','Altro':'📌'};
   return map[tipo]||'📌';
 }
 
@@ -6510,6 +6514,7 @@ async function salvaTrasferimento() {
           <option value="Visita medica">Visita medica</option>
           <option value="Specialista">Specialista</option>
           <option value="Ricorso">Ricorso</option>
+          <option value="Centro per l'impiego">Centro per l'impiego</option>
           <option value="Altro">Altro</option>
         </select>
         <div id="app-tipo-avviso-questura" style="display:none;font-size:.75rem;color:var(--muted);margin-top:4px;">🔒 Solo Parfait e il coordinatore possono inserire o modificare appuntamenti Questura.</div>
