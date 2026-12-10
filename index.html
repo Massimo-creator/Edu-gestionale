@@ -800,7 +800,7 @@ function mostraAppCAS() {
       var nome = SESSION.utente.nome || SESSION.utente.email || '';
       var isSimona = SESSION.utente.email === 's.demartino@coopmetis.com';
       var isMax = SESSION.utente.email === 'm.ceccaroli@coopmetis.com';
-      var ruolo = SESSION.sola_lettura ? 'Amministrazione · sola lettura' : SESSION.is_coordinatore_cas ? 'Coordinatore' : isSimona ? 'Responsabile RU' : isMax ? 'Manutentore' : 'Educatore';
+      var ruolo = SESSION.sola_lettura ? 'Amministrazione · sola lettura' : SESSION.is_coordinatore_cas ? 'Coordinatore' : isSimona ? 'Responsabile RU' : isMax ? 'Manutentore e responsabile della sicurezza' : 'Educatore';
       SESSION.is_simona = isSimona;
       SESSION.is_max = isMax;
       var topbar = document.getElementById('cas-topbar-user');
@@ -813,6 +813,7 @@ function mostraAppCAS() {
         if(!SESSION.is_coordinatore_cas && t.includes('Calendario Coordinatore')) item.style.display='none';
         if(!SESSION.is_coordinatore_cas && t.includes('Registro attività')) item.style.display='none';
         if(!SESSION.is_coordinatore_cas && t.includes('Report amministrazione')) item.style.display='none';
+        if(!SESSION.is_coordinatore_cas && t.includes('Sicurezza e lavori')) item.style.display='none';
       });
       avviaPollingNotificheCAS();
       avviaBadgeClio();
@@ -837,6 +838,13 @@ function mostraAppCAS() {
           pwBtn.className = 'btn btn-ghost';
           pwBtn.style.cssText = 'font-size:.78rem;padding:6px 10px;';
           pwBtn.onclick = apriCambiaPassword;
+          var homeBtn = document.createElement('button');
+          homeBtn.id = 'max-home-btn';
+          homeBtn.textContent = '🛡️ Quadro';
+          homeBtn.className = 'btn btn-primary';
+          homeBtn.style.cssText = 'font-size:.78rem;padding:6px 10px;display:none;';
+          homeBtn.onclick = function(){ showPageCAS('cas-max'); };
+          topbarCas.appendChild(homeBtn);
           topbarCas.appendChild(pwBtn);
           topbarCas.appendChild(logoutBtn);
         }
@@ -894,6 +902,7 @@ function mostraAppCAS() {
 
   <div style="padding:10px 16px 4px;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin-top:4px;">Manutenzioni</div>
   <div class="nav-item" onclick="showPageCAS('cas-manutenzioni')" style="padding-left:24px;"><span class="ico">🔧</span> Segnalazioni</div>
+  <div class="nav-item" onclick="showPageCAS('cas-max')" style="padding-left:24px;"><span class="ico">🛡️</span> Sicurezza e lavori</div>
 
   <div style="padding:10px 16px 4px;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin-top:4px;">Équipe</div>
   <div class="nav-item" onclick="showPageCAS('cas-trasferimenti')" style="padding-left:24px;"><span class="ico">🔀</span> Trasferimenti e segnalazioni SAI</div>
@@ -1116,13 +1125,15 @@ document.addEventListener('click', function (e) {
 });
 
 function showPageCAS(page) {
-  if (SESSION.is_max && page !== 'cas-clio') page = 'cas-manutenzioni';
+  if (SESSION.is_max && !['cas-max','cas-manutenzioni','cas-turni','cas-ferie','cas-clio','cas-mio-calendario'].includes(page)) page = 'cas-max';
+  if (page === 'cas-max' && !SESSION.is_max && !SESSION.is_coordinatore_cas) return;
+  { const hb = document.getElementById('max-home-btn'); if (hb) hb.style.display = (SESSION.is_max && page !== 'cas-max') ? 'inline-block' : 'none'; }
   if (page === 'cas-calendario-coordinatore' && !SESSION.is_coordinatore_cas) return;
   if (page === 'cas-registro' && !SESSION.is_coordinatore_cas) return;
   if (page === 'cas-report-amm' && !SESSION.is_coordinatore_cas) return;
   _casPaginaAttuale = page;
   document.querySelectorAll('#sidebar-cas .nav-item').forEach(el => el.classList.remove('active'));
-  const titles = { 'cas-dashboard':'Dashboard','cas-strutture':'Strutture e Ospiti','cas-calendario':'Appuntamenti Questura','cas-commissioni':'Commissioni e Ricorsi','cas-sanitari':'Visite mediche ed esami','cas-avvocato':'Appuntamenti Avvocato','cas-accompagnamenti':'Accompagnamenti','cas-mio-calendario':'Mio Calendario','cas-calendario-mensile-accompagnamenti':'Calendario Mensile Accompagnamenti','cas-calendario-coordinatore':'Calendario Coordinatore','cas-equipe':'Riunioni d\'équipe','cas-turni':'Turni Operatori','cas-ferie':'Permessi e Ferie','cas-manutenzioni':'Segnalazioni Manutenzione','cas-trasferimenti':'Trasferimenti e segnalazioni SAI','cas-progetti':'Progetti','cas-report-accompagnamenti':'Report Accompagnamenti','cas-clio':'Auto Clio','cas-registro':'Registro attività','cas-report-amm':'Report amministrazione','cas-chat':'Chat casi' };
+  const titles = { 'cas-dashboard':'Dashboard','cas-strutture':'Strutture e Ospiti','cas-calendario':'Appuntamenti Questura','cas-commissioni':'Commissioni e Ricorsi','cas-sanitari':'Visite mediche ed esami','cas-avvocato':'Appuntamenti Avvocato','cas-accompagnamenti':'Accompagnamenti','cas-mio-calendario':'Mio Calendario','cas-calendario-mensile-accompagnamenti':'Calendario Mensile Accompagnamenti','cas-calendario-coordinatore':'Calendario Coordinatore','cas-equipe':'Riunioni d\'équipe','cas-turni':'Turni Operatori','cas-ferie':'Permessi e Ferie','cas-manutenzioni':'Segnalazioni Manutenzione','cas-trasferimenti':'Trasferimenti e segnalazioni SAI','cas-progetti':'Progetti','cas-report-accompagnamenti':'Report Accompagnamenti','cas-clio':'Auto Clio','cas-registro':'Registro attività','cas-report-amm':'Report amministrazione','cas-chat':'Chat casi','cas-max':(SESSION.is_max?'Il mio quadro':'Sicurezza e lavori (Max)') };
   document.getElementById('cas-page-title').textContent = titles[page] || page;
   const content = document.getElementById('content-cas');
   if (page === 'cas-calendario-coordinatore') { _calCoordMese = new Date().getMonth(); _calCoordAnno = new Date().getFullYear(); renderCalendarioCoordinatoreCAS(content); }
@@ -1139,6 +1150,7 @@ function showPageCAS(page) {
   else if (page === 'cas-turni') { _turniMese = new Date().getMonth(); _turniAnno = new Date().getFullYear(); renderCasTurni(content); }
   else if (page === 'cas-ferie') renderCasFerie(content);
   else if (page === 'cas-manutenzioni') renderCasManutenzioni(content);
+  else if (page === 'cas-max') renderCasMax(content);
   else if (page === 'cas-clio') renderCasClio(content);
   else if (page === 'cas-trasferimenti') renderCasTrasferimenti(content);
   else if (page === 'cas-progetti') renderCasProgetti(content);
@@ -2281,7 +2293,8 @@ async function eliminaAppuntamentoPersonaleCAS() {
   try {
     await supa(`calendario_personale_cas?id=eq.${_appPersonaleEditId}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}});
     closeModal('modal-appuntamento-personale-cas');
-    renderMioCalendarioCAS(document.getElementById('content-cas'));
+    if (_casPaginaAttuale === 'cas-max') renderCasMax(document.getElementById('content-cas'));
+    else renderMioCalendarioCAS(document.getElementById('content-cas'));
   } catch(e) { alert('Errore: '+e.message); }
 }
 
@@ -2302,7 +2315,8 @@ async function salvaAppuntamentoPersonaleCAS() {
     if(_appPersonaleEditId) await supa(`calendario_personale_cas?id=eq.${_appPersonaleEditId}`, {method:'PATCH', body: JSON.stringify(payload)});
     else await supa('calendario_personale_cas', {method:'POST', body: JSON.stringify(payload)});
     closeModal('modal-appuntamento-personale-cas');
-    renderMioCalendarioCAS(document.getElementById('content-cas'));
+    if (_casPaginaAttuale === 'cas-max') renderCasMax(document.getElementById('content-cas'));
+    else renderMioCalendarioCAS(document.getElementById('content-cas'));
   } catch(e) { alert('Errore: '+e.message); }
 }
 
@@ -4838,11 +4852,443 @@ async function clioSalvaRiconsegna(id) {
   } catch(e) { alert('Errore: '+e.message); document.getElementById('clio-modal-ok').disabled = false; }
 }
 
+
+// ===================== QUADRO DEL MANUTENTORE E RESPONSABILE DELLA SICUREZZA (Max) =====================
+// Schermata dedicata: turni e ferie, scadenze di sicurezza per struttura, lavori, segnalazioni, agenda.
+// Tabelle: sicurezza_controlli, lavori_cas, segnalazioni_manutentore, manutenzioni_note (+ manutenzioni_cas,
+// turni_cas, richieste_ferie_cas, calendario_personale_cas). Il coordinatore apre lo stesso quadro dal menu.
+const MAX_EMAIL = 'm.ceccaroli@coopmetis.com';
+const MAX_RUOLO_LABEL = 'Manutentore e responsabile della sicurezza';
+let _maxDati = null;
+
+function escM(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isoLocaleM(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function fmtDM(iso){ if(!iso) return '—'; const [y,m,d]=String(iso).slice(0,10).split('-'); return `${d}/${m}/${y}`; }
+function maxPuoScrivere(){ return !!SESSION && !SESSION.sola_lettura && (SESSION.is_max || SESSION.is_coordinatore_cas); }
+function maxModal(id, html){
+  let ov = document.getElementById(id);
+  if(!ov){ ov = document.createElement('div'); ov.className='modal-overlay'; ov.id=id; ov.innerHTML='<div class="modal" style="width:min(720px,96vw);"></div>'; document.body.appendChild(ov); }
+  ov.querySelector('.modal').innerHTML = html;
+  openModal(id);
+}
+// Stato di una scadenza: rosso superata, giallo entro 30 giorni, verde in regola, grigio senza data
+function statoScadenzaM(c){
+  if(!c.prossima_scadenza) return {col:'#94a3b8', bg:'#f1f5f9', txt:'Data da caricare', liv:0};
+  const oggi = isoLocaleM(new Date());
+  const tra30 = isoLocaleM(new Date(Date.now()+30*86400000));
+  if(c.prossima_scadenza < oggi) return {col:'#b91c1c', bg:'#fee2e2', txt:'Scaduta', liv:3};
+  if(c.prossima_scadenza <= tra30) return {col:'#b45309', bg:'#fef3c7', txt:'In scadenza', liv:2};
+  return {col:'#047857', bg:'#d1fae5', txt:'In regola', liv:1};
+}
+async function caricaFotoM(file){
+  const ext = (file.name.split('.').pop()||'jpg').toLowerCase();
+  const fileName = `${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const res = await fetch(`${SUPA_URL}/storage/v1/object/manutenzioni-foto/${fileName}`,{
+    method:'POST', headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':file.type||'image/jpeg'}, body:file });
+  if(!res.ok) throw new Error('Caricamento foto non riuscito');
+  return `${SUPA_URL}/storage/v1/object/public/manutenzioni-foto/${fileName}`;
+}
+
+async function renderCasMax(el){
+  el.innerHTML = '<div style="color:var(--muted);padding:40px;text-align:center;">Caricamento...</div>';
+  try {
+    const oggi = new Date(); oggi.setHours(0,0,0,0);
+    const oggiISO = isoLocaleM(oggi);
+    const fine7 = isoLocaleM(new Date(oggi.getTime()+6*86400000));
+    const fine30 = isoLocaleM(new Date(oggi.getTime()+30*86400000));
+    const enc = encodeURIComponent(MAX_EMAIL);
+    const [strutture, turni, ferie, agenda, manut, lavori, sicur, segnInv, pubs] = await Promise.all([
+      supa('strutture_cas?attiva=eq.true&order=nome'),
+      supa(`turni_cas?operatore_email=eq.${enc}&data=gte.${oggiISO}&data=lte.${fine7}&order=data`).catch(()=>[]),
+      supa(`richieste_ferie_cas?operatore_email=eq.${enc}&data_fine=gte.${oggiISO}&stato=neq.Rifiutata&order=data_inizio`).catch(()=>[]),
+      supa(`calendario_personale_cas?operatore_email=eq.${enc}&data_ora=gte.${oggiISO}T00:00:00&data_ora=lte.${fine30}T23:59:59&order=data_ora`).catch(()=>[]),
+      supa('manutenzioni_cas?stato=neq.Risolta&order=created_at.desc'),
+      supa('lavori_cas?order=data_prevista.asc.nullslast'),
+      supa('sicurezza_controlli?order=voce'),
+      supa(`segnalazioni_manutentore?order=created_at.desc&limit=200`),
+      supa(`turni_pubblicazioni?anno=gte.${oggi.getFullYear()}`).catch(()=>null)
+    ]);
+    _maxDati = { strutture: strutture||[], manut: manut||[], lavori: lavori||[], sicur: sicur||[], segnInv: segnInv||[] };
+    const mapS = {}; (strutture||[]).forEach(s=>mapS[s.id]=s.nome);
+
+    // Turni visibili solo nei mesi pubblicati (Simona e il coordinatore li vedono sempre)
+    const vedeTutto = SESSION.is_coordinatore_cas || SESSION.is_simona;
+    const mesePub = (iso) => { if(vedeTutto || pubs===null) return true; const [y,m]=iso.split('-').map(Number); return (pubs||[]).some(p=>p.anno===y&&p.mese===m&&p.pubblicato); };
+    const giorniSett = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+    const settimana = Array.from({length:7},(_,i)=>{ const d=new Date(oggi.getTime()+i*86400000); return {d, iso:isoLocaleM(d)}; });
+    const ferieDi = (iso) => (ferie||[]).find(f=>f.data_inizio<=iso && f.data_fine>=iso);
+    const stripTurni = settimana.map(({d,iso},i)=>{
+      const t = (turni||[]).find(x=>x.data===iso);
+      const f = ferieDi(iso);
+      const pub = mesePub(iso);
+      let etich = pub ? (t ? escM(t.tipo) + (t.ora_inizio?`<div style="font-size:.7rem;color:var(--muted);">${t.ora_inizio.slice(0,5)}${t.ora_fine?'-'+t.ora_fine.slice(0,5):''}</div>`:'') : '<span style="color:var(--muted);">—</span>') : '<span style="color:var(--muted);font-size:.72rem;">non pubblicato</span>';
+      if(f && f.stato==='Approvata') etich = `<span style="color:#b91c1c;font-weight:700;">${escM(f.tipo)}</span>`;
+      const appGiorno = (agenda||[]).filter(a=>isoLocaleM(new Date(a.data_ora))===iso).length;
+      return `<div style="flex:1;min-width:78px;background:${i===0?'#ecfdf5':'var(--card)'};border:1px solid ${i===0?'var(--accent2)':'var(--border)'};border-radius:8px;padding:8px;text-align:center;">
+        <div style="font-size:.72rem;color:var(--muted);">${i===0?'Oggi':giorniSett[d.getDay()]} ${d.getDate()}</div>
+        <div style="font-weight:700;margin-top:4px;">${etich}</div>
+        ${appGiorno?`<div style="font-size:.7rem;color:var(--accent);margin-top:3px;">📌 ${appGiorno} in agenda</div>`:''}
+      </div>`;
+    }).join('');
+    const prossimeFerie = (ferie||[]).slice(0,3).map(f=>`<span style="display:inline-block;background:${f.stato==='Approvata'?'#fee2e2':'#fef3c7'};border-radius:20px;padding:3px 10px;font-size:.78rem;margin:2px 4px 2px 0;">${f.tipo==='Ferie'?'🔴':'🟠'} ${escM(f.tipo)} ${fmtDM(f.data_inizio)}${f.data_fine!==f.data_inizio?' → '+fmtDM(f.data_fine):''}${f.stato!=='Approvata'?' (in attesa)':''}</span>`).join('') || '<span style="color:var(--muted);font-size:.82rem;">Nessuna ferie o permesso in programma</span>';
+
+    // Contatori
+    const sicurScaduteOVicine = (sicur||[]).filter(c=>statoScadenzaM(c).liv>=2);
+    const lavoriInCorso = (lavori||[]).filter(l=>l.stato==='In corso');
+    const lavoriProg = (lavori||[]).filter(l=>l.stato==='Programmato');
+    const contatore = (n, label, col, onclick) => `<div onclick="${onclick}" style="flex:1;min-width:120px;cursor:pointer;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;"><div style="font-size:1.6rem;font-weight:800;color:${col};">${n}</div><div style="font-size:.78rem;color:var(--muted);">${label}</div></div>`;
+
+    // Schede per struttura
+    const schede = (strutture||[]).map(s=>{
+      const sc = (sicur||[]).filter(c=>c.struttura_id===s.id);
+      const mn = (manut||[]).filter(m=>m.struttura_id===s.id);
+      const lv = (lavori||[]).filter(l=>l.struttura_id===s.id && l.stato!=='Concluso');
+      const liv = Math.max(0, ...sc.map(c=>statoScadenzaM(c).liv));
+      const urgenti = mn.filter(m=>m.urgenza==='Urgente' && m.stato!=='Sospesa').length;
+      const daCaricare = sc.filter(c=>!c.prossima_scadenza).length;
+      let col = '#10b981', stato = 'Tutto in regola';
+      if(liv===3 || urgenti){ col='#ef4444'; stato = urgenti ? 'Segnalazione urgente' : 'Scadenza superata'; }
+      else if(liv===2 || lv.length || mn.length){ col='#f59e0b'; stato = liv===2?'Scadenza vicina':'Lavori o segnalazioni aperte'; }
+      return `<div onclick="apriStrutturaMax('${s.id}')" style="cursor:pointer;background:var(--card);border:1px solid var(--border);border-left:6px solid ${col};border-radius:10px;padding:12px;">
+        <div style="font-weight:700;">${escM(s.nome)}</div>
+        <div style="font-size:.76rem;color:${col};font-weight:600;margin-top:2px;">${stato}</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;">
+          <span>🔧 ${mn.length} segnal.</span><span>🛠 ${lv.length} lavori</span>${daCaricare?`<span>📅 ${daCaricare} date da caricare</span>`:''}
+        </div>
+      </div>`;
+    }).join('');
+
+    // Agenda: appuntamenti personali + lavori con data + scadenze di sicurezza (prossimi 30 giorni)
+    const voci = [];
+    (agenda||[]).forEach(a=>voci.push({iso:isoLocaleM(new Date(a.data_ora)), ora:new Date(a.data_ora).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), testo:escM(a.titolo)+(a.luogo?` · ${escM(a.luogo)}`:''), ico:'📌', click: SESSION.is_max?`modificaAppuntamentoPersonaleCAS('${a.id}')`:''}));
+    (lavori||[]).filter(l=>l.stato!=='Concluso' && l.data_prevista && l.data_prevista<=fine30).forEach(l=>voci.push({iso:l.data_prevista, ora:'', testo:`${escM(l.titolo)} · ${escM(mapS[l.struttura_id]||'')}`, ico:'🛠', click:`apriLavoroMax('${l.id}')`}));
+    (sicur||[]).filter(c=>c.prossima_scadenza && c.prossima_scadenza<=fine30).forEach(c=>voci.push({iso:c.prossima_scadenza, ora:'', testo:`Scadenza ${escM(c.voce)} · ${escM(mapS[c.struttura_id]||'')}`, ico: c.prossima_scadenza<oggiISO?'⛔':'⏰', click:`apriControlloMax('${c.id}')`}));
+    voci.sort((a,b)=>(a.iso+a.ora).localeCompare(b.iso+b.ora));
+    const agendaHtml = voci.length ? voci.map(v=>`<div ${v.click?`onclick="${v.click}"`:''} style="display:flex;gap:10px;padding:8px 4px;border-bottom:1px solid var(--border);${v.click?'cursor:pointer;':''}">
+        <div style="min-width:74px;font-size:.78rem;color:${v.iso<oggiISO?'#b91c1c':'var(--muted)'};">${fmtDM(v.iso).slice(0,5)}${v.ora?' '+v.ora:''}</div>
+        <div style="font-size:.84rem;">${v.ico} ${v.testo}</div></div>`).join('')
+      : '<div style="color:var(--muted);font-size:.84rem;padding:10px 0;">Nulla in agenda nei prossimi 30 giorni</div>';
+
+    const eMax = SESSION.is_max;
+    el.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div><h2 style="font-size:1.1rem;">🛡️ ${eMax?'Il mio quadro':'Quadro di Max'}</h2><div style="font-size:.8rem;color:var(--muted);">${MAX_RUOLO_LABEL}</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${eMax?`<button class="btn btn-primary" onclick="nuovaSegnalazioneMax()">📣 Nuova segnalazione</button>`:''}
+          ${maxPuoScrivere()?`<button class="btn btn-ghost" onclick="nuovoLavoroMax()">🛠 Nuovo lavoro</button>`:''}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn btn-ghost" style="font-size:.8rem;" onclick="showPageCAS('cas-manutenzioni')">🔧 Segnalazioni ricevute</button>
+        <button class="btn btn-ghost" style="font-size:.8rem;" onclick="showPageCAS('cas-turni')">🔄 Turni del mese</button>
+        <button class="btn btn-ghost" style="font-size:.8rem;" onclick="showPageCAS('cas-ferie')">🟥 Ferie e permessi</button>
+        ${eMax?`<button class="btn btn-ghost" style="font-size:.8rem;" onclick="showPageCAS('cas-mio-calendario')">📅 Calendario del mese</button>`:''}
+        <button class="btn btn-ghost" style="font-size:.8rem;" onclick="showPageCAS('cas-clio')">🚙 Clio</button>
+      </div>
+
+      <div class="card" style="padding:14px;margin-bottom:14px;">
+        <div style="font-weight:600;margin-bottom:8px;">🔄 Turni della settimana</div>
+        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">${stripTurni}</div>
+        <div style="margin-top:10px;"><span style="font-size:.8rem;font-weight:600;margin-right:6px;">Ferie e permessi:</span>${prossimeFerie}</div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        ${contatore((manut||[]).filter(m=>m.stato!=='Sospesa').length,'Segnalazioni aperte','#ef4444',"showPageCAS('cas-manutenzioni')")}
+        ${contatore(lavoriInCorso.length,'Lavori in corso','#f59e0b',"elencoLavoriMax('In corso')")}
+        ${contatore(lavoriProg.length,'Lavori programmati','#3b82f6',"elencoLavoriMax('Programmato')")}
+        ${contatore(sicurScaduteOVicine.length,'Scadenze superate o entro 30 giorni','#b45309',"elencoScadenzeMax()")}
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start;">
+        <div>
+          <div style="font-weight:600;margin-bottom:8px;">🏠 Strutture</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;">${schede}</div>
+          <div style="font-size:.74rem;color:var(--muted);margin-top:8px;">🟥 scadenza superata o segnalazione urgente · 🟨 scadenza entro 30 giorni, lavori o segnalazioni aperte · 🟩 tutto in regola</div>
+        </div>
+        <div class="card" style="padding:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div style="font-weight:600;">📅 Agenda (30 giorni)</div>
+            ${eMax?`<button class="btn btn-ghost" style="font-size:.78rem;padding:5px 10px;" onclick="nuovoAppuntamentoPersonaleCAS('${oggiISO}')">＋ Appuntamento</button>`:''}
+          </div>
+          ${agendaHtml}
+        </div>
+      </div>`;
+  } catch(e){ el.innerHTML = `<div style="color:var(--danger);padding:20px;">Errore: ${escM(e.message)}</div>`; }
+}
+function ricaricaMax(){ if(_casPaginaAttuale==='cas-max') renderCasMax(document.getElementById('content-cas')); }
+
+// ---- Dettaglio di una struttura ----
+async function apriStrutturaMax(sid){
+  const D = _maxDati; if(!D) return;
+  const s = D.strutture.find(x=>x.id===sid); if(!s) return;
+  let note = [];
+  const mn = D.manut.filter(m=>m.struttura_id===sid);
+  try { if(mn.length) note = await supa(`manutenzioni_note?manutenzione_id=in.(${mn.map(m=>m.id).join(',')})&order=created_at`) || []; } catch(e){}
+  const scr = maxPuoScrivere();
+  const sc = D.sicur.filter(c=>c.struttura_id===sid);
+  const sicHtml = sc.map(c=>{ const st=statoScadenzaM(c); return `
+    <div onclick="apriControlloMax('${c.id}')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;">
+      <div><div style="font-weight:600;font-size:.88rem;">${escM(c.voce)}</div>
+        <div style="font-size:.76rem;color:var(--muted);">Ultimo controllo: ${fmtDM(c.ultimo_controllo)} · Prossima: ${fmtDM(c.prossima_scadenza)}${c.periodicita_mesi?` · ogni ${c.periodicita_mesi} mesi`:''}</div>
+        ${c.note?`<div style="font-size:.76rem;margin-top:2px;">${escM(c.note)}</div>`:''}</div>
+      <span style="background:${st.bg};color:${st.col};border-radius:20px;padding:2px 10px;font-size:.72rem;font-weight:700;white-space:nowrap;">${st.txt}</span>
+    </div>`; }).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna voce</div>';
+  const lv = D.lavori.filter(l=>l.struttura_id===sid);
+  const colLav = {Programmato:'#3b82f6','In corso':'#f59e0b',Concluso:'#10b981'};
+  const lavHtml = ['In corso','Programmato','Concluso'].map(st=>{ const arr = lv.filter(l=>l.stato===st); if(!arr.length) return '';
+    return `<div style="font-size:.78rem;font-weight:700;color:${colLav[st]};margin:8px 0 4px;">${st} (${arr.length})</div>` + arr.map(l=>`
+      <div onclick="apriLavoroMax('${l.id}')" style="cursor:pointer;padding:7px 10px;border:1px solid var(--border);border-left:4px solid ${colLav[st]};border-radius:8px;margin-bottom:5px;${st==='Concluso'?'opacity:.6;':''}">
+        <div style="font-weight:600;font-size:.86rem;">${escM(l.titolo)}</div>
+        <div style="font-size:.74rem;color:var(--muted);">${l.data_prevista?'Previsto: '+fmtDM(l.data_prevista):'Senza data'}${l.data_conclusione?' · Concluso: '+fmtDM(l.data_conclusione):''}</div>
+      </div>`).join(''); }).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessun lavoro</div>';
+  const mnHtml = mn.map(m=>{ const nn = note.filter(n=>n.manutenzione_id===m.id); return `
+    <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
+      <div style="font-weight:600;font-size:.86rem;">${escM(m.titolo)} <span style="font-size:.72rem;color:var(--muted);">· ${escM(m.urgenza||'')} · ${escM(m.stato)} · ${escM(m.segnalato_da_nome||'')} · ${new Date(m.created_at).toLocaleDateString('it-IT')}</span></div>
+      ${m.descrizione?`<div style="font-size:.8rem;margin-top:2px;">${escM(m.descrizione)}</div>`:''}
+      ${m.foto_url?`<a href="${escM(m.foto_url)}" target="_blank" style="font-size:.76rem;">📷 Foto</a>`:''}
+      ${nn.map(n=>`<div style="font-size:.78rem;background:#eff6ff;border-radius:6px;padding:4px 8px;margin-top:4px;">💬 <b>${escM(n.autore_nome||'')}</b> ${new Date(n.created_at).toLocaleDateString('it-IT')}: ${escM(n.testo)}</div>`).join('')}
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+        <button class="btn btn-ghost" style="font-size:.74rem;padding:4px 8px;" onclick="nuovaNotaManutenzione('${m.id}')">💬 Nota</button>
+        ${scr?`<button class="btn btn-ghost" style="font-size:.74rem;padding:4px 8px;" onclick="nuovoLavoroMax('${sid}','${m.id}')">🛠 Crea lavoro</button>`:''}
+      </div>
+    </div>`; }).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna segnalazione aperta</div>';
+  const inv = D.segnInv.filter(x=>x.struttura_id===sid).slice(0,10);
+  const invHtml = inv.map(x=>`<div style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;font-size:.8rem;">
+      <div style="color:var(--muted);font-size:.74rem;">${new Date(x.created_at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})} · a ${escM((x.destinatari_nomi||[]).join(', '))}</div>
+      <div>${escM(x.nota)}</div>${(x.foto_urls||[]).map((u,i)=>` <a href="${escM(u)}" target="_blank">📷 ${i+1}</a>`).join('')}</div>`).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna segnalazione inviata</div>';
+  maxModal('modal-max', `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <h3>🏠 ${escM(s.nome)}</h3>
+      <button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
+      ${SESSION.is_max?`<button class="btn btn-primary" style="font-size:.8rem;" onclick="nuovaSegnalazioneMax('${sid}')">📣 Segnala ai responsabili</button>`:''}
+      ${scr?`<button class="btn btn-ghost" style="font-size:.8rem;" onclick="nuovoLavoroMax('${sid}')">🛠 Nuovo lavoro</button>`:''}
+    </div>
+    <div style="font-weight:700;margin:12px 0 6px;">🧯 Sicurezza e scadenze</div>
+    <div style="display:grid;gap:6px;">${sicHtml}</div>
+    ${scr?`<button class="btn btn-ghost" style="font-size:.76rem;margin-top:6px;" onclick="nuovaVoceSicurezzaMax('${sid}')">＋ Aggiungi voce</button>`:''}
+    <div style="font-weight:700;margin:16px 0 4px;">🛠 Lavori</div>${lavHtml}
+    <div style="font-weight:700;margin:16px 0 6px;">🔧 Segnalazioni ricevute</div>${mnHtml}
+    <div style="font-weight:700;margin:16px 0 6px;">📣 Segnalazioni inviate</div>${invHtml}
+  `);
+}
+
+// ---- Scadenze di sicurezza ----
+function apriControlloMax(cid){
+  const c = (_maxDati?.sicur||[]).find(x=>x.id===cid); if(!c) return;
+  const nomeS = (_maxDati.strutture.find(s=>s.id===c.struttura_id)||{}).nome||'';
+  const scr = maxPuoScrivere();
+  maxModal('modal-max2', `
+    <h3>🧯 ${escM(c.voce)} · ${escM(nomeS)}</h3>
+    <div style="font-size:.8rem;color:var(--muted);margin:6px 0 12px;">Ultimo controllo: ${fmtDM(c.ultimo_controllo)} · Prossima scadenza: ${fmtDM(c.prossima_scadenza)}${c.aggiornato_da_nome?` · aggiornato da ${escM(c.aggiornato_da_nome)}`:''}</div>
+    ${c.foto_url?`<div style="margin-bottom:10px;"><a href="${escM(c.foto_url)}" target="_blank">📷 Foto dell'ultimo controllo</a></div>`:''}
+    ${scr?`
+    <div class="grid g2">
+      <div class="form-group"><label>Data del controllo</label><input id="sc-data" type="date" value="${escM(c.ultimo_controllo||isoLocaleM(new Date()))}" oninput="ricalcolaScadenzaMax()"></div>
+      <div class="form-group"><label>Ogni quanti mesi</label><input id="sc-per" type="number" min="1" max="120" value="${c.periodicita_mesi||''}" placeholder="es. 6" oninput="ricalcolaScadenzaMax()"></div>
+    </div>
+    <div class="form-group"><label>Prossima scadenza</label><input id="sc-scad" type="date" value="${escM(c.prossima_scadenza||'')}">
+      <div style="font-size:.72rem;color:var(--muted);margin-top:3px;">Si calcola da sola da data e periodicità; puoi anche scriverla a mano.</div></div>
+    <div class="form-group"><label>Note</label><input id="sc-note" value="${escM(c.note||'')}" placeholder="es. 2 estintori, piano terra e primo piano"></div>
+    <div class="form-group"><label>Foto (opzionale)</label><input id="sc-foto" type="file" accept="image/*" capture="environment"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" style="color:var(--danger);margin-right:auto;" onclick="eliminaVoceSicurezzaMax('${c.id}')">🗑 Elimina voce</button>
+      <button class="btn btn-ghost" onclick="closeModal('modal-max2')">Annulla</button>
+      <button class="btn btn-primary" onclick="salvaControlloMax('${c.id}')">💾 Registra</button>
+    </div>`:`<div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-max2')">Chiudi</button></div>`}
+  `);
+}
+function ricalcolaScadenzaMax(){
+  const d = v('sc-data'), p = parseInt(v('sc-per'),10);
+  if(!d || !p) return;
+  const [y,m,g] = d.split('-').map(Number);
+  const nd = new Date(y, m-1+p, g);
+  if(nd.getDate()!==g) nd.setDate(0); // fine mese
+  sv('sc-scad', isoLocaleM(nd));
+}
+async function salvaControlloMax(cid){
+  try {
+    let foto_url;
+    const f = document.getElementById('sc-foto');
+    if(f && f.files && f.files[0]) foto_url = await caricaFotoM(f.files[0]);
+    const per = parseInt(v('sc-per'),10);
+    const payload = { ultimo_controllo: v('sc-data')||null, periodicita_mesi: per>0?per:null, prossima_scadenza: v('sc-scad')||null,
+      note: v('sc-note')||null, aggiornato_da: SESSION.utente.email, aggiornato_da_nome: SESSION.utente.nome||SESSION.utente.email, updated_at: new Date().toISOString() };
+    if(foto_url) payload.foto_url = foto_url;
+    await supa(`sicurezza_controlli?id=eq.${cid}`, {method:'PATCH', body: JSON.stringify(payload)});
+    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+  } catch(e){ alert('Errore: '+e.message); }
+}
+async function nuovaVoceSicurezzaMax(sid){
+  const voce = prompt('Nome della nuova voce (es. Impianto elettrico, Rilevatore fumo):');
+  if(!voce || !voce.trim()) return;
+  try { await supa('sicurezza_controlli', {method:'POST', body: JSON.stringify({struttura_id:sid, voce:voce.trim()})});
+    await renderCasMax(document.getElementById('content-cas')); apriStrutturaMax(sid);
+  } catch(e){ alert('Errore: '+e.message); }
+}
+async function eliminaVoceSicurezzaMax(cid){
+  if(!confirm('Eliminare questa voce con le sue date?')) return;
+  try { await supa(`sicurezza_controlli?id=eq.${cid}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}});
+    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax(); } catch(e){ alert('Errore: '+e.message); }
+}
+function elencoScadenzeMax(){
+  const D=_maxDati; if(!D) return;
+  const arr = D.sicur.filter(c=>statoScadenzaM(c).liv>=2).sort((a,b)=>a.prossima_scadenza.localeCompare(b.prossima_scadenza));
+  const nome = id => (D.strutture.find(s=>s.id===id)||{}).nome||'';
+  maxModal('modal-max', `<div style="display:flex;justify-content:space-between;"><h3>⏰ Scadenze superate o entro 30 giorni</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
+    <div style="display:grid;gap:6px;margin-top:10px;">${arr.map(c=>{const st=statoScadenzaM(c); return `<div onclick="apriControlloMax('${c.id}')" style="cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-left:5px solid ${st.col};border-radius:8px;"><b>${escM(nome(c.struttura_id))}</b> · ${escM(c.voce)} <span style="font-size:.78rem;color:${st.col};">· ${fmtDM(c.prossima_scadenza)}</span></div>`;}).join('') || '<div style="color:var(--muted);">Nessuna scadenza critica 👍</div>'}</div>`);
+}
+
+// ---- Lavori ----
+function nuovoLavoroMax(sid, manutenzioneId){ apriLavoroMax(null, sid, manutenzioneId); }
+function apriLavoroMax(lid, sid, manutenzioneId){
+  const D=_maxDati; if(!D) return;
+  const l = lid ? D.lavori.find(x=>x.id===lid) : null;
+  const m = manutenzioneId ? D.manut.find(x=>x.id===manutenzioneId) : null;
+  const scr = maxPuoScrivere();
+  const strSel = (l?l.struttura_id:sid)||'';
+  maxModal('modal-max2', `
+    <h3>🛠 ${l?'Lavoro':'Nuovo lavoro'}</h3>
+    <div class="form-group"><label>Struttura</label><select id="lv-str" ${scr?'':'disabled'}>${D.strutture.map(s=>`<option value="${s.id}" ${s.id===strSel?'selected':''}>${escM(s.nome)}</option>`).join('')}</select></div>
+    <div class="form-group"><label>Titolo *</label><input id="lv-titolo" value="${escM(l?l.titolo:(m?m.titolo:''))}" ${scr?'':'disabled'}></div>
+    <div class="form-group"><label>Descrizione</label><textarea id="lv-desc" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;" ${scr?'':'disabled'}>${escM(l?l.descrizione||'':(m?m.descrizione||'':''))}</textarea></div>
+    <div class="grid g2">
+      <div class="form-group"><label>Stato</label><select id="lv-stato" ${scr?'':'disabled'}>${['Programmato','In corso','Concluso'].map(s=>`<option ${l&&l.stato===s?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Data prevista</label><input id="lv-data" type="date" value="${escM(l?l.data_prevista||'':'')}" ${scr?'':'disabled'}></div>
+    </div>
+    ${l&&l.creato_da_nome?`<div style="font-size:.74rem;color:var(--muted);">Creato da ${escM(l.creato_da_nome)} il ${new Date(l.created_at).toLocaleDateString('it-IT')}</div>`:''}
+    <div class="modal-footer">
+      ${l&&scr?`<button class="btn btn-ghost" style="color:var(--danger);margin-right:auto;" onclick="eliminaLavoroMax('${l.id}')">🗑 Elimina</button>`:''}
+      <button class="btn btn-ghost" onclick="closeModal('modal-max2')">${scr?'Annulla':'Chiudi'}</button>
+      ${scr?`<button class="btn btn-primary" onclick="salvaLavoroMax(${l?`'${l.id}'`:'null'}, ${manutenzioneId?`'${manutenzioneId}'`:'null'})">💾 Salva</button>`:''}
+    </div>`);
+}
+async function salvaLavoroMax(lid, manutenzioneId){
+  const titolo = v('lv-titolo').trim(); if(!titolo){ alert('Inserisci un titolo.'); return; }
+  const stato = v('lv-stato');
+  const vecchio = lid ? (_maxDati.lavori.find(x=>x.id===lid)||{}) : {};
+  const payload = { struttura_id: v('lv-str')||null, titolo, descrizione: v('lv-desc')||null, stato, data_prevista: v('lv-data')||null, updated_at: new Date().toISOString() };
+  if(stato==='Concluso' && vecchio.stato!=='Concluso') payload.data_conclusione = isoLocaleM(new Date());
+  if(stato!=='Concluso') payload.data_conclusione = null;
+  try {
+    if(lid) await supa(`lavori_cas?id=eq.${lid}`, {method:'PATCH', body: JSON.stringify(payload)});
+    else {
+      Object.assign(payload, { manutenzione_id: manutenzioneId||null, creato_da: SESSION.utente.email, creato_da_nome: SESSION.utente.nome||SESSION.utente.email });
+      await supa('lavori_cas', {method:'POST', body: JSON.stringify(payload)});
+      if(manutenzioneId) { try { await supa(`manutenzioni_cas?id=eq.${manutenzioneId}`, {method:'PATCH', body: JSON.stringify({stato:'In lavorazione', updated_at:new Date().toISOString()})}); } catch(e){} }
+    }
+    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+  } catch(e){ alert('Errore: '+e.message); }
+}
+async function eliminaLavoroMax(lid){
+  if(!confirm('Eliminare questo lavoro?')) return;
+  try { await supa(`lavori_cas?id=eq.${lid}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}}); closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax(); }
+  catch(e){ alert('Errore: '+e.message); }
+}
+function elencoLavoriMax(stato){
+  const D=_maxDati; if(!D) return;
+  const arr = D.lavori.filter(l=>l.stato===stato);
+  const nome = id => (D.strutture.find(s=>s.id===id)||{}).nome||'—';
+  maxModal('modal-max', `<div style="display:flex;justify-content:space-between;"><h3>🛠 Lavori: ${escM(stato.toLowerCase())}</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
+    <div style="display:grid;gap:6px;margin-top:10px;">${arr.map(l=>`<div onclick="apriLavoroMax('${l.id}')" style="cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-radius:8px;"><b>${escM(nome(l.struttura_id))}</b> · ${escM(l.titolo)} <span style="font-size:.76rem;color:var(--muted);">${l.data_prevista?'· '+fmtDM(l.data_prevista):''}</span></div>`).join('') || '<div style="color:var(--muted);">Nessun lavoro</div>'}</div>`);
+}
+
+// ---- Note sulle segnalazioni di manutenzione ----
+function nuovaNotaManutenzione(mid){
+  maxModal('modal-max2', `<h3>💬 Nota sulla segnalazione</h3>
+    <div class="form-group"><textarea id="nm-testo" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;" placeholder="es. Passo giovedì mattina; serve il pezzo, già ordinato"></textarea></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-max2')">Annulla</button><button class="btn btn-primary" onclick="salvaNotaManutenzione('${mid}')">💾 Salva nota</button></div>`);
+}
+async function salvaNotaManutenzione(mid){
+  const testo = v('nm-testo').trim(); if(!testo){ alert('Scrivi la nota.'); return; }
+  try {
+    await supa('manutenzioni_note', {method:'POST', body: JSON.stringify({ manutenzione_id: mid, testo, autore_email: SESSION.utente.email, autore_nome: SESSION.utente.nome||SESSION.utente.email })});
+    // avvisa chi ha fatto la segnalazione (se non è chi scrive)
+    try {
+      const r = await supa(`manutenzioni_cas?id=eq.${mid}&limit=1`) || [];
+      const m = r[0];
+      if(m && m.segnalato_da && m.segnalato_da.toLowerCase() !== SESSION.utente.email.toLowerCase()) {
+        const nomeS = ((SESSION.strutture_cas||[]).find(s=>s.id===m.struttura_id)||{}).nome || '';
+        inviaEmailApprodo([m.segnalato_da], `💬 Nota sulla segnalazione: ${m.titolo}`,
+          `<p><strong>${escM(SESSION.utente.nome||SESSION.utente.email)}</strong> ha scritto una nota sulla segnalazione <strong>${escM(m.titolo)}</strong>${nomeS?` (${escM(nomeS)})`:''}:</p><p>${escM(testo)}</p><p style="color:#888;font-size:.85em;">Approdo, Gestionale CAS Metis Rimini</p>`,
+          SESSION.utente.email);
+      }
+    } catch(e){}
+    closeModal('modal-max2'); closeModal('modal-max');
+    if(_casPaginaAttuale==='cas-manutenzioni') showPageCAS('cas-manutenzioni'); else ricaricaMax();
+  } catch(e){ alert('Errore: '+e.message); }
+}
+
+// ---- Segnalazioni di Max ai responsabili ----
+function destinatariStrutturaMax(sid){
+  const s = (_maxDati?.strutture||SESSION.strutture_cas||[]).find(x=>x.id===sid);
+  const resp = s && s.responsabile ? OPERATORI_CAS.find(o=>o.nome.toLowerCase()===String(s.responsabile).trim().toLowerCase()) : null;
+  const out = new Set(['m.andreoni@coopmetis.com']);
+  if(resp) out.add(resp.email);
+  return out;
+}
+function aggiornaDestinatariMax(){
+  const sel = destinatariStrutturaMax(v('sm-str'));
+  document.querySelectorAll('#sm-dest input[type=checkbox]').forEach(cb=>{ cb.checked = sel.has(cb.value); });
+}
+async function nuovaSegnalazioneMax(sid){
+  if(!_maxDati) { await renderCasMax(document.getElementById('content-cas')); }
+  const D = _maxDati;
+  const strSel = sid || (D.strutture[0]||{}).id;
+  const colleghi = OPERATORI_CAS.filter(o=>o.email!==MAX_EMAIL && o.email!=='mediazione@coopmetis.com' && o.email!=='paola@coopmetis.com')
+    .concat([{nome:'Simona', email:'s.demartino@coopmetis.com'}]);
+  const sel = destinatariStrutturaMax(strSel);
+  maxModal('modal-max2', `
+    <h3>📣 Nuova segnalazione</h3>
+    <div style="font-size:.78rem;color:var(--muted);margin:4px 0 10px;">Guasti, rischi per la sicurezza, danni, uso scorretto di impianti o attrezzature.</div>
+    <div class="form-group"><label>Struttura</label><select id="sm-str" onchange="aggiornaDestinatariMax()">${D.strutture.map(s=>`<option value="${s.id}" ${s.id===strSel?'selected':''}>${escM(s.nome)}</option>`).join('')}</select></div>
+    <div class="form-group"><label>A chi la invii</label>
+      <div id="sm-dest" style="display:flex;flex-wrap:wrap;gap:6px 14px;">${colleghi.map(o=>`<label style="display:flex;align-items:center;gap:5px;font-size:.86rem;font-weight:400;"><input type="checkbox" value="${o.email}" data-nome="${escM(o.nome)}" ${sel.has(o.email)?'checked':''}> ${escM(o.nome)}</label>`).join('')}</div>
+      <div style="font-size:.72rem;color:var(--muted);margin-top:4px;">Già selezionati: il responsabile della struttura e il coordinatore.</div></div>
+    <div class="form-group"><label>Nota *</label><textarea id="sm-nota" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;" placeholder="Cosa hai visto e cosa serve"></textarea></div>
+    <div class="form-group"><label>Foto (anche più di una)</label><input id="sm-foto" type="file" accept="image/*" multiple></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-max2')">Annulla</button><button class="btn btn-primary" id="sm-invia" onclick="inviaSegnalazioneMax()">📤 Invia</button></div>`);
+}
+async function inviaSegnalazioneMax(){
+  const nota = v('sm-nota').trim(); if(!nota){ alert('Scrivi la nota.'); return; }
+  const cbs = [...document.querySelectorAll('#sm-dest input[type=checkbox]:checked')];
+  if(!cbs.length){ alert('Scegli almeno un destinatario.'); return; }
+  const btn = document.getElementById('sm-invia'); if(btn){ btn.disabled = true; btn.textContent = 'Invio...'; }
+  try {
+    const sid = v('sm-str');
+    const nomeS = (_maxDati.strutture.find(s=>s.id===sid)||{}).nome||'';
+    const foto_urls = [];
+    const f = document.getElementById('sm-foto');
+    for(const file of (f && f.files ? [...f.files] : [])) { try { foto_urls.push(await caricaFotoM(file)); } catch(e){ console.error(e); } }
+    const destinatari = cbs.map(c=>c.value), destinatari_nomi = cbs.map(c=>c.dataset.nome);
+    const autore_nome = SESSION.utente.nome||SESSION.utente.email;
+    await supa('segnalazioni_manutentore', {method:'POST', body: JSON.stringify({ struttura_id: sid, nota, destinatari, destinatari_nomi, foto_urls, autore_email: SESSION.utente.email, autore_nome })});
+    // archivio nel calendario personale di chi invia
+    try {
+      await supa('calendario_personale_cas', {method:'POST', body: JSON.stringify({
+        titolo: `📣 Segnalazione inviata · ${nomeS}`, data_ora: new Date().toISOString(), luogo: nomeS,
+        note: `${nota}\n\nA: ${destinatari_nomi.join(', ')}${foto_urls.length?'\nFoto: '+foto_urls.join(' '):''}`,
+        operatore_email: SESSION.utente.email, operatore_nome: autore_nome })});
+    } catch(e){ console.error('Archivio calendario:', e); }
+    inviaEmailApprodo(destinatari, `📣 Segnalazione da ${autore_nome}: ${nomeS}`,
+      `<p><strong>Struttura:</strong> ${escM(nomeS)}</p><p><strong>Segnalazione di ${escM(autore_nome)}</strong> (${MAX_RUOLO_LABEL.toLowerCase()}):</p>
+       <p style="white-space:pre-wrap;">${escM(nota)}</p>
+       ${foto_urls.map((u,i)=>`<p><a href="${u}">📷 Foto ${i+1}</a></p>`).join('')}
+       <p style="color:#888;font-size:.85em;">Approdo, Gestionale CAS Metis Rimini</p>`, SESSION.utente.email);
+    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+    alert('Segnalazione inviata e archiviata nel tuo calendario.');
+  } catch(e){ alert('Errore: '+e.message); if(btn){ btn.disabled=false; btn.textContent='📤 Invia'; } }
+}
+
 async function renderCasManutenzioni(el) {
   el.innerHTML = '<div style="color:var(--muted);padding:40px;text-align:center;">Caricamento...</div>';
   try {
     const strutture = await supa('strutture_cas?order=nome') || [];
     let segn = await supa('manutenzioni_cas?order=created_at.desc') || [];
+    let noteMan = [];
+    try { noteMan = await supa('manutenzioni_note?order=created_at') || []; } catch(e) {}
+    const notePer = {}; noteMan.forEach(n => (notePer[n.manutenzione_id] = notePer[n.manutenzione_id] || []).push(n));
     const mapS = {}; strutture.forEach(s=>mapS[s.id]=s.nome);
     const aperte = segn.filter(s=>s.stato==='Aperta');
     const inLavoro = segn.filter(s=>s.stato==='In lavorazione');
@@ -4856,7 +5302,9 @@ async function renderCasManutenzioni(el) {
             <div style="font-weight:600;">${s.titolo}</div>
             <div style="font-size:.82rem;color:var(--muted);margin-top:2px;">🏠 ${mapS[s.struttura_id]||'—'} · <span style="color:${urgenzaCol[s.urgenza]};">${s.urgenza}</span> · ${s.segnalato_da_nome||'—'}</div>
             ${s.descrizione?`<div style="font-size:.83rem;margin-top:6px;">${s.descrizione}</div>`:''}
-            ${s.note_manutentore?`<div style="font-size:.82rem;color:var(--accent);margin-top:4px;">🔧 ${s.note_manutentore}</div>`:''}
+            ${(notePer[s.id]||[]).map(n=>`<div style="font-size:.8rem;background:#eff6ff;border-radius:6px;padding:4px 8px;margin-top:4px;">💬 <b>${escM(n.autore_nome||'')}</b> ${new Date(n.created_at).toLocaleDateString('it-IT')}: ${escM(n.testo)}</div>`).join('')}
+            ${!notePer[s.id] && s.note_manutentore?`<div style="font-size:.82rem;color:var(--accent);margin-top:4px;">🔧 ${s.note_manutentore}</div>`:''}
+            ${!SESSION.sola_lettura?`<button class="btn btn-ghost" style="font-size:.76rem;padding:4px 10px;margin-top:6px;" onclick="nuovaNotaManutenzione('${s.id}')">💬 ${SESSION.is_max?'Rispondi con una nota':'Aggiungi nota'}</button>`:''}
             ${s.foto_url?`<div style="margin-top:8px;"><img src="${s.foto_url}" style="max-width:100%;max-height:220px;border-radius:6px;cursor:pointer;" onclick="window.open('${s.foto_url}','_blank')"></div>`:''}
           </div>
           <div style="text-align:right;flex-shrink:0;width:100%;max-width:160px;">
