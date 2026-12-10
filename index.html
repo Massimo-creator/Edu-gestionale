@@ -974,6 +974,7 @@ function mostraAppCAS() {
       </div>
       <div class="form-group"><label>NUI</label><input id="cas-nui" placeholder="Numero Unico Identificativo"></div>
       <div class="form-group"><label>ID Vestanet</label><input id="cas-id-vestanet" placeholder="es. RN0005293"></div>
+      <div class="form-group"><label>Data C3</label><input id="cas-data-c3" type="date"></div>
       <div class="form-group"><label>Data audizione</label><input id="cas-data-audizione" type="date"></div>
       <div class="form-group"><label>Esito audizione</label>
         <select id="cas-esito-audizione">
@@ -982,9 +983,12 @@ function mostraAppCAS() {
           <option>Protezione sussidiaria</option>
           <option>Protezione speciale</option>
           <option>Diniego</option>
+          <option>Diniego (ricorso accolto)</option>
           <option>Ricorso</option>
         </select>
       </div>
+      <div class="form-group"><label>Notifica esito Commissione</label><input id="cas-data-notifica-commissione" type="date"></div>
+      <div class="form-group"><label>Notifica esito ricorso 1° grado</label><input id="cas-data-notifica-ricorso" type="date"></div>
     </div>
     <div class="form-group"><label>Note iter</label><textarea id="cas-note-iter" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:.85rem;resize:vertical;"></textarea></div>
     <hr style="margin:16px 0;border:none;border-top:1px solid var(--border);">
@@ -3703,7 +3707,7 @@ function nuovoOspiteCAS(strutturaIdPreselezionata) {
   _casOspiteEditId = null;
   document.getElementById('modal-ospite-cas-title').textContent = 'Nuovo Ospite';
   ['cas-nome','cas-cognome','cas-nui','cas-id-vestanet','cas-luogo-nascita','cas-nazionalita','cas-lingua','cas-note-iter','cas-tipo-permesso','cas-numero-permesso','cas-documenti','cas-note','cas-nucleo-familiare'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
-  ['cas-dob','cas-data-audizione','cas-scadenza-permesso','cas-data-ingresso'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['cas-dob','cas-data-c3','cas-data-audizione','cas-data-notifica-commissione','cas-data-notifica-ricorso','cas-scadenza-permesso','cas-data-ingresso'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   ['cas-tipo-domanda','cas-esito-audizione','cas-sesso'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   document.getElementById('cas-nucleo-membri').innerHTML = '';
   const boxConf = document.getElementById('cas-confronto-wrap'); if(boxConf) boxConf.innerHTML = '';
@@ -3731,10 +3735,12 @@ async function apriOspiteCAS(id) {
     const fields = {
       'cas-nome':o.nome,'cas-cognome':o.cognome,'cas-dob':o.data_nascita,'cas-luogo-nascita':o.luogo_nascita,
       'cas-nazionalita':o.nazionalita,'cas-lingua':o.lingua,'cas-sesso':o.sesso,'cas-tipo-domanda':o.tipo_domanda,'cas-nui':o.nui,'cas-id-vestanet':o.id_vestanet,
-      'cas-data-audizione':o.data_audizione,'cas-esito-audizione':o.esito_audizione,'cas-note-iter':o.note_iter,
+      'cas-data-c3':o.data_c3,'cas-data-audizione':o.data_audizione,'cas-data-notifica-commissione':o.data_notifica_commissione,'cas-data-notifica-ricorso':o.data_notifica_ricorso,'cas-esito-audizione':o.esito_audizione,'cas-note-iter':o.note_iter,
       'cas-tipo-permesso':o.tipo_permesso,'cas-numero-permesso':o.numero_permesso,'cas-scadenza-permesso':o.scadenza_permesso,
       'cas-documenti':o.documenti_identita,'cas-data-ingresso':o.data_ingresso,'cas-note':o.note,'cas-nucleo-familiare':o.nucleo_familiare
     };
+    { const sel=document.getElementById('cas-esito-audizione'); sel.querySelectorAll('option[data-extra]').forEach(x=>x.remove());
+      if(o.esito_audizione && ![...sel.options].some(x=>x.value===o.esito_audizione)){ const op=document.createElement('option'); op.textContent=o.esito_audizione; op.dataset.extra='1'; sel.appendChild(op); } }
     Object.entries(fields).forEach(([k,v])=>{const e=document.getElementById(k);if(e)e.value=v||'';});
     document.getElementById('cas-ha-cf').value = (o.ha_codice_fiscale && o.ha_codice_fiscale !== 'No' && o.ha_codice_fiscale !== 'Sì' && o.ha_codice_fiscale !== 'In corso') ? o.ha_codice_fiscale : '';
     document.getElementById('cas-ha-tessera-sanitaria').value = o.ha_tessera_sanitaria || 'No';
@@ -4382,6 +4388,9 @@ async function salvaOspiteCAS() {
     nui: document.getElementById('cas-nui').value||null,
     id_vestanet: document.getElementById('cas-id-vestanet').value||null,
     data_audizione: document.getElementById('cas-data-audizione').value||null,
+    data_c3: document.getElementById('cas-data-c3').value||null,
+    data_notifica_commissione: document.getElementById('cas-data-notifica-commissione').value||null,
+    data_notifica_ricorso: document.getElementById('cas-data-notifica-ricorso').value||null,
     esito_audizione: document.getElementById('cas-esito-audizione').value||null,
     note_iter: document.getElementById('cas-note-iter').value||null,
     tipo_permesso: document.getElementById('cas-tipo-permesso').value||null,
