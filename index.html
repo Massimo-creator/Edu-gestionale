@@ -4893,13 +4893,37 @@ function statoScadenzaM(c){
   if(c.prossima_scadenza <= tra30) return {col:'#b45309', bg:'#fef3c7', txt:'In scadenza', liv:2};
   return {col:'#047857', bg:'#d1fae5', txt:'In regola', liv:1};
 }
+// Riduce le foto del telefono (spesso 3-8 MB) a max 1600 px in JPEG: con connessione debole
+// il caricamento dell'originale falliva ("Failed to fetch"). Se la compressione non riesce, usa l'originale.
+async function comprimiFoto(file, lato=1600, qualita=0.75){
+  try {
+    if(!file || !/^image\//.test(file.type||'') || file.size < 400*1024) return file;
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=ko; i.src=url; });
+    const r = Math.min(1, lato/Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth*r); c.height = Math.round(img.naturalHeight*r);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise(ok=>c.toBlob(ok, 'image/jpeg', qualita));
+    return (blob && blob.size < file.size) ? new File([blob], 'foto.jpg', {type:'image/jpeg'}) : file;
+  } catch(e){ console.error('Compressione foto:', e); return file; }
+}
 async function caricaFotoM(file){
+  file = await comprimiFoto(file);
   const ext = (file.name.split('.').pop()||'jpg').toLowerCase();
   const fileName = `${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
-  const res = await fetch(`${SUPA_URL}/storage/v1/object/manutenzioni-foto/${fileName}`,{
-    method:'POST', headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':file.type||'image/jpeg'}, body:file });
-  if(!res.ok) throw new Error('Caricamento foto non riuscito');
-  return `${SUPA_URL}/storage/v1/object/public/manutenzioni-foto/${fileName}`;
+  let ultimoErr;
+  for(let t=0; t<2; t++){
+    try {
+      const res = await fetch(`${SUPA_URL}/storage/v1/object/manutenzioni-foto/${fileName}`,{
+        method:'POST', headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':file.type||'image/jpeg','x-upsert':'true'}, body:file });
+      if(res.ok) return `${SUPA_URL}/storage/v1/object/public/manutenzioni-foto/${fileName}`;
+      ultimoErr = new Error('Caricamento foto non riuscito');
+    } catch(e){ ultimoErr = e; }
+    await new Promise(r=>setTimeout(r,1500));
+  }
+  throw ultimoErr;
 }
 
 async function renderCasMax(el){
@@ -5271,12 +5295,24 @@ async function inviaSegnalazioneMax(){
   try {
     const sid = v('sm-str');
     const nomeS = (_maxDati.strutture.find(s=>s.id===sid)||{}).nome||'';
-    const foto_urls = [];
+    const foto_urls = []; let fotoFallite = 0;
     const f = document.getElementById('sm-foto');
-    for(const file of (f && f.files ? [...f.files] : [])) { try { foto_urls.push(await caricaFotoM(file)); } catch(e){ console.error(e); } }
+    for(const file of (f && f.files ? [...f.files] : [])) { try { foto_urls.push(await caricaFotoM(file)); } catch(e){ console.error(e); fotoFallite++; } }
     const destinatari = cbs.map(c=>c.value), destinatari_nomi = cbs.map(c=>c.dataset.nome);
     const autore_nome = SESSION.utente.nome||SESSION.utente.email;
-    await supa('segnalazioni_manutentore', {method:'POST', body: JSON.stringify({ struttura_id: sid, nota, destinatari, destinatari_nomi, foto_urls, autore_email: SESSION.utente.email, autore_nome })});
+    // id generato qui: se la rete cade dopo il salvataggio, il secondo tentativo trova la riga già presente
+    // (errore di chiave duplicata) e si prosegue con mail e archivio invece di fermarsi con "Failed to fetch".
+    const segnId = (crypto.randomUUID ? crypto.randomUUID() : null);
+    const corpoSegn = JSON.stringify(Object.assign(segnId?{id:segnId}:{}, { struttura_id: sid, nota, destinatari, destinatari_nomi, foto_urls, autore_email: SESSION.utente.email, autore_nome }));
+    for(let t=0; ; t++){
+      try { await supa('segnalazioni_manutentore', {method:'POST', body: corpoSegn}); break; }
+      catch(e){
+        if(segnId && /23505|duplicate key/i.test(e.message||'')) break;
+        if(t>=2 || !(e instanceof TypeError)) throw e;
+        if(btn) btn.textContent = 'Rete lenta, riprovo...';
+        await new Promise(r=>setTimeout(r,2000));
+      }
+    }
     // archivio nel calendario personale di chi invia
     try {
       await supa('calendario_personale_cas', {method:'POST', body: JSON.stringify({
@@ -5290,7 +5326,7 @@ async function inviaSegnalazioneMax(){
        ${foto_urls.map((u,i)=>`<p><a href="${u}">📷 Foto ${i+1}</a></p>`).join('')}
        <p style="color:#888;font-size:.85em;">Approdo, Gestionale CAS Metis Rimini</p>`, SESSION.utente.email);
     closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
-    alert('Segnalazione inviata e archiviata nel tuo calendario.');
+    alert('Segnalazione inviata e archiviata nel tuo calendario.' + (fotoFallite ? `\n\nAttenzione: ${fotoFallite===1?'una foto non è stata caricata':fotoFallite+' foto non sono state caricate'} (connessione debole). Puoi mandarla su WhatsApp.` : ''));
   } catch(e){ alert('Errore: '+e.message); if(btn){ btn.disabled=false; btn.textContent='📤 Invia'; } }
 }
 
@@ -5378,7 +5414,7 @@ async function salvaManutenzioneCAS() {
   const fotoInput = document.getElementById('man-foto');
   let foto_url = null;
   if(fotoInput.files&&fotoInput.files[0]) {
-    const file = fotoInput.files[0];
+    const file = await comprimiFoto(fotoInput.files[0]);
     const ext = file.name.split('.').pop();
     const fileName = `${Date.now()}.${ext}`;
     try {
