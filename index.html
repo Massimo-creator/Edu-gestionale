@@ -596,6 +596,11 @@ async function supa(path, opts={}) {
     try { alert('Accesso in sola lettura: non puoi modificare i dati.'); } catch(e) {}
     throw new Error('Accesso in sola lettura: modifica non consentita.');
   }
+  // Gli appuntamenti annullati (tipo "ANNULLATO (...)") non si mostrano mai negli elenchi:
+  // si escludono da ogni lettura di appuntamenti_cas, salvo l'apertura di un singolo appuntamento per id.
+  if ((!opts.method || opts.method === 'GET') && /^appuntamenti_cas(\?|$)/.test(path) && !/[?&]id=eq\./.test(path) && !/[?&]or=/.test(path)) {
+    path += (path.includes('?') ? '&' : '?') + 'or=(tipo.is.null,tipo.not.like.ANNULLATO*)';
+  }
   const { headers: extraHeaders, prefer, ...restOpts } = opts;
   let token = SUPA_KEY;
   try {
