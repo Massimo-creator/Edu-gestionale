@@ -601,6 +601,10 @@ async function supa(path, opts={}) {
   if ((!opts.method || opts.method === 'GET') && /^appuntamenti_cas(\?|$)/.test(path) && !/[?&]id=eq\./.test(path) && !/[?&]or=/.test(path)) {
     path += (path.includes('?') ? '&' : '?') + 'or=(tipo.is.null,tipo.not.like.ANNULLATO*)';
   }
+  // Voci eliminate con archivio (eliminato_il valorizzato): non si mostrano mai negli elenchi.
+  if ((!opts.method || opts.method === 'GET') && /^(manutenzioni_cas|manutenzioni_note|lavori_cas|segnalazioni_manutentore)(\?|$)/.test(path) && !/[?&]id=eq\./.test(path)) {
+    path += (path.includes('?') ? '&' : '?') + 'eliminato_il=is.null';
+  }
   const { headers: extraHeaders, prefer, ...restOpts } = opts;
   let token = SUPA_KEY;
   try {
@@ -859,7 +863,7 @@ function mostraAppCAS() {
     try {
       var daAprire = new URLSearchParams(location.search).get('ospite');
       if (daAprire && /^[0-9a-f-]{36}$/i.test(daAprire) && typeof apriChatCaso === 'function') {
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(history.state, '', location.pathname);
         setTimeout(function(){ apriChatCaso(daAprire); }, 400);
       }
       if (typeof _chatAvvisoLogin === 'function') setTimeout(_chatAvvisoLogin, 1500);
@@ -1133,6 +1137,7 @@ document.addEventListener('click', function (e) {
   if (window.innerWidth <= 768 && e.target.closest && e.target.closest('#sidebar-cas .nav-item')) chiudiSidebarCAS();
 });
 
+let _casDaStoria = false, _casStoriaPronta = false;
 function showPageCAS(page) {
   if (SESSION.is_max && !['cas-max','cas-manutenzioni','cas-turni','cas-ferie','cas-clio','cas-mio-calendario'].includes(page)) page = 'cas-max';
   if (page === 'cas-max' && !SESSION.is_max && !SESSION.is_coordinatore_cas) return;
@@ -1140,6 +1145,13 @@ function showPageCAS(page) {
   if (page === 'cas-calendario-coordinatore' && !SESSION.is_coordinatore_cas) return;
   if (page === 'cas-registro' && !SESSION.is_coordinatore_cas) return;
   if (page === 'cas-report-amm' && !SESSION.is_coordinatore_cas) return;
+  if (!_casDaStoria) {
+    try {
+      const st = {casPage: page};
+      if (!_casStoriaPronta) { history.replaceState(st, ''); _casStoriaPronta = true; }
+      else if (page !== _casPaginaAttuale) history.pushState(st, '');
+    } catch(e) {}
+  }
   _casPaginaAttuale = page;
   document.querySelectorAll('#sidebar-cas .nav-item').forEach(el => el.classList.remove('active'));
   const titles = { 'cas-dashboard':'Dashboard','cas-strutture':'Strutture e Ospiti','cas-calendario':'Appuntamenti Questura','cas-commissioni':'Commissioni e Ricorsi','cas-sanitari':'Visite mediche ed esami','cas-avvocato':'Appuntamenti Avvocato','cas-accompagnamenti':'Accompagnamenti','cas-mio-calendario':'Mio Calendario','cas-calendario-mensile-accompagnamenti':'Calendario Mensile Accompagnamenti','cas-calendario-coordinatore':'Calendario Coordinatore','cas-equipe':'Riunioni d\'équipe','cas-turni':'Turni Operatori','cas-ferie':'Permessi e Ferie','cas-manutenzioni':'Segnalazioni Manutenzione','cas-trasferimenti':'Trasferimenti e segnalazioni SAI','cas-progetti':'Progetti','cas-report-accompagnamenti':'Report Accompagnamenti','cas-clio':'Auto Clio','cas-registro':'Registro attività','cas-report-amm':'Report amministrazione','cas-chat':'Chat casi','cas-max':(SESSION.is_max?'Il mio quadro':'Sicurezza e lavori (Max)') };
@@ -4882,13 +4894,64 @@ let _maxDati = null;
 function escM(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function isoLocaleM(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function fmtDM(iso){ if(!iso) return '—'; const [y,m,d]=String(iso).slice(0,10).split('-'); return `${d}/${m}/${y}`; }
+// Elimina con archivio: la riga resta nel database (eliminato_il, eliminato_da) e sparisce dalle viste.
+async function eliminaConArchivio(tabella, id){
+  const r = await supa(`${tabella}?id=eq.${id}`, {method:'PATCH', body: JSON.stringify({ eliminato_il: new Date().toISOString(), eliminato_da: SESSION.utente.email })});
+  if(Array.isArray(r) && r.length===0) throw new Error('Non hai i permessi per eliminare questa voce.');
+}
+function mioM(email){ return !!email && !!SESSION.utente && String(email).toLowerCase()===String(SESSION.utente.email||'').toLowerCase(); }
+function puoEliminareNotaM(n){ return !!SESSION && !SESSION.sola_lettura && (SESSION.is_coordinatore_cas || mioM(n.autore_email)); }
+function puoEliminareInviataM(x){ return !!SESSION && !SESSION.sola_lettura && (SESSION.is_coordinatore_cas || mioM(x.autore_email)); }
+
+// ---- Navigazione: il tasto Indietro del telefono/browser chiude la finestra aperta o torna alla pagina precedente ----
+let _mxStack = [], _mxSaltaPop = 0, _mxDaChiudere = 0, _mxDaStoria = false;
+let _maxVista = null; // cosa mostra la finestra principale: {tipo:'struttura',sid} | {tipo:'lavori',stato} | {tipo:'scadenze'}
+function _mxPush(id){
+  if(_mxStack.includes(id)) return;
+  _mxStack.push(id);
+  try { history.pushState({casPage:_casPaginaAttuale, mx:id}, ''); } catch(e){}
+}
+const _closeModalOrig = closeModal;
+closeModal = function(id){
+  _closeModalOrig(id);
+  const i = _mxStack.indexOf(id);
+  if(i<0) return;
+  _mxStack.splice(i,1);
+  if(id==='modal-max') _maxVista = null;
+  if(_mxDaStoria) return;
+  // chiusa con un tasto: si toglie anche il passo dalla cronologia, una sola volta per gruppo di chiusure
+  _mxDaChiudere++;
+  if(_mxDaChiudere===1) setTimeout(()=>{ const k=_mxDaChiudere; _mxDaChiudere=0; _mxSaltaPop++; try { history.go(-k); } catch(e){ _mxSaltaPop--; } }, 0);
+};
+window.addEventListener('popstate', function(ev){
+  if(_mxSaltaPop>0){ _mxSaltaPop--; return; }
+  if(_mxStack.length){ _mxDaStoria = true; try { closeModal(_mxStack[_mxStack.length-1]); } finally { _mxDaStoria = false; } return; }
+  const st = ev.state;
+  if(st && st.casPage && typeof showPageCAS==='function' && SESSION){ _casDaStoria = true; try { showPageCAS(st.casPage); } finally { _casDaStoria = false; } }
+});
 function maxPuoScrivere(){ return !!SESSION && !SESSION.sola_lettura && (SESSION.is_max || SESSION.is_coordinatore_cas); }
 function maxModal(id, html){
   let ov = document.getElementById(id);
   if(!ov){ ov = document.createElement('div'); ov.className='modal-overlay'; ov.id=id; ov.innerHTML='<div class="modal" style="width:min(720px,96vw);"></div>'; document.body.appendChild(ov); }
   ov.querySelector('.modal').innerHTML = html;
+  ov.scrollTop = 0; const md = ov.querySelector('.modal'); if(md) md.scrollTop = 0;
   openModal(id);
+  _mxPush(id);
 }
+// Dopo un salvataggio: chiude il dettaglio, aggiorna il quadro e la finestra rimasta aperta (struttura o elenco)
+async function aggiornaDopoMax(){
+  closeModal('modal-max2');
+  if(_casPaginaAttuale!=='cas-max'){ closeModal('modal-max'); return; }
+  const vista = _maxVista;
+  await renderCasMax(document.getElementById('content-cas'));
+  if(!vista || !_mxStack.includes('modal-max')) return;
+  if(vista.tipo==='struttura') apriStrutturaMax(vista.sid);
+  else if(vista.tipo==='lavori') elencoLavoriMax(vista.stato);
+  else if(vista.tipo==='scadenze') elencoScadenzeMax();
+}
+// tasto "Indietro" dentro un dettaglio: torna alla finestra sotto (o al quadro)
+function indietroMax(){ closeModal('modal-max2'); }
+function navIndietroMax(){ return `<button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;margin-bottom:8px;" onclick="indietroMax()">← Indietro</button>`; }
 // Stato di una scadenza: rosso superata, giallo entro 30 giorni, verde in regola, grigio senza data
 function statoScadenzaM(c){
   if(!c.prossima_scadenza) return {col:'#94a3b8', bg:'#f1f5f9', txt:'Data da caricare', liv:0};
@@ -5088,19 +5151,31 @@ async function apriStrutturaMax(sid){
       <div style="font-weight:600;font-size:.86rem;">${escM(m.titolo)} <span style="font-size:.72rem;color:var(--muted);">· ${escM(m.urgenza||'')} · ${escM(m.stato)} · ${escM(m.segnalato_da_nome||'')} · ${new Date(m.created_at).toLocaleDateString('it-IT')}</span></div>
       ${m.descrizione?`<div style="font-size:.8rem;margin-top:2px;">${escM(m.descrizione)}</div>`:''}
       ${m.foto_url?`<a href="${escM(m.foto_url)}" target="_blank" style="font-size:.76rem;">📷 Foto</a>`:''}
-      ${nn.map(n=>`<div style="font-size:.78rem;background:#eff6ff;border-radius:6px;padding:4px 8px;margin-top:4px;">💬 <b>${escM(n.autore_nome||'')}</b> ${new Date(n.created_at).toLocaleDateString('it-IT')}: ${escM(n.testo)}</div>`).join('')}
+      ${nn.map(n=>notaHtmlM(n)).join('')}
       <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
         <button class="btn btn-ghost" style="font-size:.74rem;padding:4px 8px;" onclick="nuovaNotaManutenzione('${m.id}')">💬 Nota</button>
         ${scr?`<button class="btn btn-ghost" style="font-size:.74rem;padding:4px 8px;" onclick="nuovoLavoroMax('${sid}','${m.id}')">🛠 Crea lavoro</button>`:''}
+        ${puoEliminareSegnalazione(m)?`<button class="btn btn-ghost" style="font-size:.74rem;padding:4px 8px;color:var(--danger);margin-left:auto;" onclick="eliminaSegnalazioneManutenzione('${m.id}')">🗑 Elimina</button>`:''}
       </div>
     </div>`; }).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna segnalazione aperta</div>';
   const inv = D.segnInv.filter(x=>x.struttura_id===sid).slice(0,10);
   const invHtml = inv.map(x=>`<div style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;font-size:.8rem;">
       <div style="color:var(--muted);font-size:.74rem;">${new Date(x.created_at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})} · a ${escM((x.destinatari_nomi||[]).join(', '))}</div>
-      <div>${escM(x.nota)}</div>${(x.foto_urls||[]).map((u,i)=>` <a href="${escM(u)}" target="_blank">📷 ${i+1}</a>`).join('')}</div>`).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna segnalazione inviata</div>';
+      <div>${escM(x.nota)}</div>${(x.foto_urls||[]).map((u,i)=>` <a href="${escM(u)}" target="_blank">📷 ${i+1}</a>`).join('')}
+      ${puoEliminareInviataM(x)?`<div style="text-align:right;"><button class="btn btn-ghost" style="font-size:.72rem;padding:3px 8px;color:var(--danger);" onclick="eliminaInviataMax('${x.id}')">🗑 Elimina</button></div>`:''}</div>`).join('') || '<div style="color:var(--muted);font-size:.84rem;">Nessuna segnalazione inviata</div>';
+  const idx = D.strutture.findIndex(x=>x.id===sid);
+  const prec = D.strutture[(idx-1+D.strutture.length)%D.strutture.length], succ = D.strutture[(idx+1)%D.strutture.length];
+  _maxVista = {tipo:'struttura', sid};
   maxModal('modal-max', `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;" onclick="closeModal('modal-max')">← Torna al quadro</button>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;" title="${escM(prec.nome)}" onclick="apriStrutturaMax('${prec.id}')">‹ ${escM(prec.nome)}</button>
+        <button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;" title="${escM(succ.nome)}" onclick="apriStrutturaMax('${succ.id}')">${escM(succ.nome)} ›</button>
+      </div>
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-      <h3>🏠 ${escM(s.nome)}</h3>
+      <h3>🏠 ${escM(s.nome)} <span style="font-size:.75rem;color:var(--muted);font-weight:400;">${idx+1} di ${D.strutture.length}</span></h3>
       <button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
@@ -5121,7 +5196,7 @@ function apriControlloMax(cid){
   const c = (_maxDati?.sicur||[]).find(x=>x.id===cid); if(!c) return;
   const nomeS = (_maxDati.strutture.find(s=>s.id===c.struttura_id)||{}).nome||'';
   const scr = maxPuoScrivere();
-  maxModal('modal-max2', `
+  maxModal('modal-max2', `${navIndietroMax()}
     <h3>🧯 ${escM(c.voce)} · ${escM(nomeS)}</h3>
     <div style="font-size:.8rem;color:var(--muted);margin:6px 0 12px;">Ultimo controllo: ${fmtDM(c.ultimo_controllo)} · Prossima scadenza: ${fmtDM(c.prossima_scadenza)}${c.aggiornato_da_nome?` · aggiornato da ${escM(c.aggiornato_da_nome)}`:''}</div>
     ${c.foto_url?`<div style="margin-bottom:10px;"><a href="${escM(c.foto_url)}" target="_blank">📷 Foto dell'ultimo controllo</a></div>`:''}
@@ -5159,7 +5234,7 @@ async function salvaControlloMax(cid){
       note: v('sc-note')||null, aggiornato_da: SESSION.utente.email, aggiornato_da_nome: SESSION.utente.nome||SESSION.utente.email, updated_at: new Date().toISOString() };
     if(foto_url) payload.foto_url = foto_url;
     await supa(`sicurezza_controlli?id=eq.${cid}`, {method:'PATCH', body: JSON.stringify(payload)});
-    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+    await aggiornaDopoMax();
   } catch(e){ alert('Errore: '+e.message); }
 }
 async function nuovaVoceSicurezzaMax(sid){
@@ -5172,13 +5247,14 @@ async function nuovaVoceSicurezzaMax(sid){
 async function eliminaVoceSicurezzaMax(cid){
   if(!confirm('Eliminare questa voce con le sue date?')) return;
   try { await supa(`sicurezza_controlli?id=eq.${cid}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}});
-    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax(); } catch(e){ alert('Errore: '+e.message); }
+    await aggiornaDopoMax(); } catch(e){ alert('Errore: '+e.message); }
 }
 function elencoScadenzeMax(){
   const D=_maxDati; if(!D) return;
   const arr = D.sicur.filter(c=>statoScadenzaM(c).liv>=2).sort((a,b)=>a.prossima_scadenza.localeCompare(b.prossima_scadenza));
   const nome = id => (D.strutture.find(s=>s.id===id)||{}).nome||'';
-  maxModal('modal-max', `<div style="display:flex;justify-content:space-between;"><h3>⏰ Scadenze superate o entro 30 giorni</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
+  _maxVista = {tipo:'scadenze'};
+  maxModal('modal-max', `<button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;margin-bottom:8px;" onclick="closeModal('modal-max')">← Torna al quadro</button><div style="display:flex;justify-content:space-between;"><h3>⏰ Scadenze superate o entro 30 giorni</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
     <div style="display:grid;gap:6px;margin-top:10px;">${arr.map(c=>{const st=statoScadenzaM(c); return `<div onclick="apriControlloMax('${c.id}')" style="cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-left:5px solid ${st.col};border-radius:8px;"><b>${escM(nome(c.struttura_id))}</b> · ${escM(c.voce)} <span style="font-size:.78rem;color:${st.col};">· ${fmtDM(c.prossima_scadenza)}</span></div>`;}).join('') || '<div style="color:var(--muted);">Nessuna scadenza critica 👍</div>'}</div>`);
 }
 
@@ -5190,7 +5266,7 @@ function apriLavoroMax(lid, sid, manutenzioneId){
   const m = manutenzioneId ? D.manut.find(x=>x.id===manutenzioneId) : null;
   const scr = maxPuoScrivere();
   const strSel = (l?l.struttura_id:sid)||'';
-  maxModal('modal-max2', `
+  maxModal('modal-max2', `${navIndietroMax()}
     <h3>🛠 ${l?'Lavoro':'Nuovo lavoro'}</h3>
     <div class="form-group"><label>Struttura</label><select id="lv-str" ${scr?'':'disabled'}>${D.strutture.map(s=>`<option value="${s.id}" ${s.id===strSel?'selected':''}>${escM(s.nome)}</option>`).join('')}</select></div>
     <div class="form-group"><label>Titolo *</label><input id="lv-titolo" value="${escM(l?l.titolo:(m?m.titolo:''))}" ${scr?'':'disabled'}></div>
@@ -5220,25 +5296,41 @@ async function salvaLavoroMax(lid, manutenzioneId){
       await supa('lavori_cas', {method:'POST', body: JSON.stringify(payload)});
       if(manutenzioneId) { try { await supa(`manutenzioni_cas?id=eq.${manutenzioneId}`, {method:'PATCH', body: JSON.stringify({stato:'In lavorazione', updated_at:new Date().toISOString()})}); } catch(e){} }
     }
-    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+    await aggiornaDopoMax();
   } catch(e){ alert('Errore: '+e.message); }
 }
 async function eliminaLavoroMax(lid){
-  if(!confirm('Eliminare questo lavoro?')) return;
-  try { await supa(`lavori_cas?id=eq.${lid}`, {method:'DELETE', headers:{'Prefer':'return=minimal'}}); closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax(); }
+  if(!confirm('Vuoi eliminare questo lavoro?')) return;
+  try { await eliminaConArchivio('lavori_cas', lid); await aggiornaDopoMax(); }
   catch(e){ alert('Errore: '+e.message); }
+}
+async function eliminaInviataMax(id){
+  if(!confirm('Vuoi eliminare questa segnalazione inviata?\n\nSparisce da Approdo; la mail già partita ai destinatari non si può richiamare.')) return;
+  try { await eliminaConArchivio('segnalazioni_manutentore', id); await aggiornaDopoMax(); }
+  catch(e){ alert('Errore: '+e.message); }
+}
+function notaHtmlM(n){
+  return `<div style="font-size:.78rem;background:#eff6ff;border-radius:6px;padding:4px 8px;margin-top:4px;display:flex;gap:6px;align-items:flex-start;"><div style="flex:1;">💬 <b>${escM(n.autore_nome||'')}</b> ${new Date(n.created_at).toLocaleDateString('it-IT')}: ${escM(n.testo)}</div>${puoEliminareNotaM(n)?`<button title="Elimina la nota" style="border:none;background:none;cursor:pointer;color:var(--danger);font-size:.8rem;padding:0 2px;" onclick="eliminaNotaManutenzione('${n.id}')">🗑</button>`:''}</div>`;
+}
+async function eliminaNotaManutenzione(nid){
+  if(!confirm('Vuoi eliminare questa nota?')) return;
+  try {
+    await eliminaConArchivio('manutenzioni_note', nid);
+    if(_casPaginaAttuale==='cas-manutenzioni') showPageCAS('cas-manutenzioni'); else await aggiornaDopoMax();
+  } catch(e){ alert('Errore: '+e.message); }
 }
 function elencoLavoriMax(stato){
   const D=_maxDati; if(!D) return;
   const arr = D.lavori.filter(l=>l.stato===stato);
   const nome = id => (D.strutture.find(s=>s.id===id)||{}).nome||'—';
-  maxModal('modal-max', `<div style="display:flex;justify-content:space-between;"><h3>🛠 Lavori: ${escM(stato.toLowerCase())}</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
+  _maxVista = {tipo:'lavori', stato};
+  maxModal('modal-max', `<button class="btn btn-ghost" style="font-size:.8rem;padding:5px 10px;margin-bottom:8px;" onclick="closeModal('modal-max')">← Torna al quadro</button><div style="display:flex;justify-content:space-between;"><h3>🛠 Lavori: ${escM(stato.toLowerCase())}</h3><button class="btn btn-ghost" onclick="closeModal('modal-max')">✕</button></div>
     <div style="display:grid;gap:6px;margin-top:10px;">${arr.map(l=>`<div onclick="apriLavoroMax('${l.id}')" style="cursor:pointer;padding:8px 10px;border:1px solid var(--border);border-radius:8px;"><b>${escM(nome(l.struttura_id))}</b> · ${escM(l.titolo)} <span style="font-size:.76rem;color:var(--muted);">${l.data_prevista?'· '+fmtDM(l.data_prevista):''}</span></div>`).join('') || '<div style="color:var(--muted);">Nessun lavoro</div>'}</div>`);
 }
 
 // ---- Note sulle segnalazioni di manutenzione ----
 function nuovaNotaManutenzione(mid){
-  maxModal('modal-max2', `<h3>💬 Nota sulla segnalazione</h3>
+  maxModal('modal-max2', `${navIndietroMax()}<h3>💬 Nota sulla segnalazione</h3>
     <div class="form-group"><textarea id="nm-testo" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;" placeholder="es. Passo giovedì mattina; serve il pezzo, già ordinato"></textarea></div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-max2')">Annulla</button><button class="btn btn-primary" onclick="salvaNotaManutenzione('${mid}')">💾 Salva nota</button></div>`);
 }
@@ -5257,8 +5349,7 @@ async function salvaNotaManutenzione(mid){
           SESSION.utente.email);
       }
     } catch(e){}
-    closeModal('modal-max2'); closeModal('modal-max');
-    if(_casPaginaAttuale==='cas-manutenzioni') showPageCAS('cas-manutenzioni'); else ricaricaMax();
+    if(_casPaginaAttuale==='cas-manutenzioni'){ closeModal('modal-max2'); closeModal('modal-max'); showPageCAS('cas-manutenzioni'); } else await aggiornaDopoMax();
   } catch(e){ alert('Errore: '+e.message); }
 }
 
@@ -5281,7 +5372,7 @@ async function nuovaSegnalazioneMax(sid){
   const colleghi = OPERATORI_CAS.filter(o=>o.email!==MAX_EMAIL && o.email!=='mediazione@coopmetis.com' && o.email!=='paola@coopmetis.com')
     .concat([{nome:'Simona', email:'s.demartino@coopmetis.com'}]);
   const sel = destinatariStrutturaMax(strSel);
-  maxModal('modal-max2', `
+  maxModal('modal-max2', `${navIndietroMax()}
     <h3>📣 Nuova segnalazione</h3>
     <div style="font-size:.78rem;color:var(--muted);margin:4px 0 10px;">Guasti, rischi per la sicurezza, danni, uso scorretto di impianti o attrezzature.</div>
     <div class="form-group"><label>Struttura</label><select id="sm-str" onchange="aggiornaDestinatariMax()">${D.strutture.map(s=>`<option value="${s.id}" ${s.id===strSel?'selected':''}>${escM(s.nome)}</option>`).join('')}</select></div>
@@ -5330,7 +5421,7 @@ async function inviaSegnalazioneMax(){
        <p style="white-space:pre-wrap;">${escM(nota)}</p>
        ${foto_urls.map((u,i)=>`<p><a href="${u}">📷 Foto ${i+1}</a></p>`).join('')}
        <p style="color:#888;font-size:.85em;">Approdo, Gestionale CAS Metis Rimini</p>`, SESSION.utente.email);
-    closeModal('modal-max2'); closeModal('modal-max'); ricaricaMax();
+    await aggiornaDopoMax();
     alert('Segnalazione inviata e archiviata nel tuo calendario.' + (fotoFallite ? `\n\nAttenzione: ${fotoFallite===1?'una foto non è stata caricata':fotoFallite+' foto non sono state caricate'} (connessione debole). Puoi mandarla su WhatsApp.` : ''));
   } catch(e){ alert('Errore: '+e.message); if(btn){ btn.disabled=false; btn.textContent='📤 Invia'; } }
 }
@@ -5356,7 +5447,7 @@ async function renderCasManutenzioni(el) {
             <div style="font-weight:600;">${s.titolo}</div>
             <div style="font-size:.82rem;color:var(--muted);margin-top:2px;">🏠 ${mapS[s.struttura_id]||'—'} · <span style="color:${urgenzaCol[s.urgenza]};">${s.urgenza}</span> · ${s.segnalato_da_nome||'—'}</div>
             ${s.descrizione?`<div style="font-size:.83rem;margin-top:6px;">${s.descrizione}</div>`:''}
-            ${(notePer[s.id]||[]).map(n=>`<div style="font-size:.8rem;background:#eff6ff;border-radius:6px;padding:4px 8px;margin-top:4px;">💬 <b>${escM(n.autore_nome||'')}</b> ${new Date(n.created_at).toLocaleDateString('it-IT')}: ${escM(n.testo)}</div>`).join('')}
+            ${(notePer[s.id]||[]).map(n=>notaHtmlM(n)).join('')}
             ${!notePer[s.id] && s.note_manutentore?`<div style="font-size:.82rem;color:var(--accent);margin-top:4px;">🔧 ${s.note_manutentore}</div>`:''}
             ${!SESSION.sola_lettura?`<button class="btn btn-ghost" style="font-size:.76rem;padding:4px 10px;margin-top:6px;" onclick="nuovaNotaManutenzione('${s.id}')">💬 ${SESSION.is_max?'Rispondi con una nota':'Aggiungi nota'}</button>`:''}
             ${s.foto_url?`<div style="margin-top:8px;"><img src="${s.foto_url}" style="max-width:100%;max-height:220px;border-radius:6px;cursor:pointer;" onclick="window.open('${s.foto_url}','_blank')"></div>`:''}
@@ -5471,20 +5562,16 @@ async function aggiornaStatoManutenzione(id, stato) {
 // Il controllo è solo nella pagina: oggi le regole del database su manutenzioni_cas permettono tutto a tutti.
 function puoEliminareSegnalazione(s) {
   if (!SESSION || SESSION.sola_lettura) return false;
-  if (SESSION.is_coordinatore_cas) return true;
+  if (SESSION.is_coordinatore_cas || SESSION.is_max) return true;
   const mia = (SESSION.utente && SESSION.utente.email || '').toLowerCase();
   return !!mia && (s.segnalato_da || '').toLowerCase() === mia;
 }
 
 async function eliminaSegnalazioneManutenzione(id) {
-  if (!confirm('Eliminare questa segnalazione? L\'operazione non si può annullare.')) return;
+  if (!confirm('Vuoi eliminare questa segnalazione?')) return;
   try {
-    const eliminate = await supa(`manutenzioni_cas?id=eq.${id}`, {method:'DELETE'});
-    if (!eliminate || eliminate.length === 0) {
-      alert('Non è stato possibile eliminare la segnalazione: puoi eliminare solo quelle che hai fatto tu.');
-      return;
-    }
-    showPageCAS('cas-manutenzioni');
+    await eliminaConArchivio('manutenzioni_cas', id);
+    if (_casPaginaAttuale === 'cas-max') await aggiornaDopoMax(); else showPageCAS('cas-manutenzioni');
   } catch(e){alert('Errore: '+e.message);}
 }
 
