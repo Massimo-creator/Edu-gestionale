@@ -2548,7 +2548,7 @@ async function renderCasDashboard(el) {
         </div>
       </div>
     `;
-    _casiNuoviDashboard(el);
+    // Riquadro "Casi con messaggi nuovi" disattivato (15/12/2026): resta solo il numero verde su "Chat casi".
   } catch(e) { el.innerHTML=`<div style="color:var(--danger);padding:20px;">Errore: ${e.message}</div>`; }
 }
 
@@ -4336,6 +4336,7 @@ async function _chatAvvisoLogin() {
     const tot = lista.reduce((s, p) => s + p.n, 0);
     _chatImpostaNumeri(tot);
     _chatAscolta();
+    return; // Finestra "Hai N messaggi nuovi" disattivata (15/12/2026): resta solo il numero verde su "Chat casi".
     if (!tot || _chatAvvisoMostrato || (SESSION && SESSION.is_max)) return;
     _chatAvvisoMostrato = true;
     const vecchio = document.getElementById('chat-avviso-login'); if (vecchio) vecchio.remove();
