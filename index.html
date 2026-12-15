@@ -3802,6 +3802,16 @@ let _confStruttureAttive = null, _confColleghi = null, _confOspite = null;
 
 function _confEmail() { return String((SESSION && SESSION.utente && SESSION.utente.email) || '').toLowerCase(); }
 function _confEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// Rende cliccabili i link (http/https/www) in un testo già passato da _confEsc.
+function _confLink(html) {
+  return String(html).replace(/(\bhttps?:\/\/|\bwww\.)[^\s<]+/gi, u => {
+    let coda = '';
+    const m = u.match(/(?:[.,;:!?)\]]|&quot;|&gt;)+$/);
+    if (m) { coda = m[0]; u = u.slice(0, -coda.length); }
+    const href = /^www\./i.test(u) ? 'https://' + u : u;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:#027eb5;text-decoration:underline;word-break:break-all;" onclick="event.stopPropagation()">${u}</a>` + coda;
+  });
+}
 function _confQuando(iso) {
   const d = new Date(iso);
   return d.toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit'}) + ' ' + d.toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});
@@ -3868,7 +3878,7 @@ async function _confMostraMessaggi() {
         : `<div style="font-size:.75rem;color:#92400e;margin-top:3px;">📌 Da fare${m.incaricato_email ? ': ' + _confEsc(nomeDi(m.incaricato_email)) : ''} <button class="btn btn-ghost btn-sm" style="padding:1px 8px;font-size:.72rem;margin-left:6px;" onclick="segnaFattoConfronto('${m.id}')">✓ Fatto</button></div>`) : '';
       return `<div style="margin:0 0 8px;${mio ? 'margin-left:24px;' : 'margin-right:24px;'}padding:7px 10px;border-radius:8px;background:${mio ? '#e0e7ff' : '#fff'};border:1px solid var(--border);">
         <div style="font-size:.72rem;color:var(--muted);margin-bottom:2px;"><b style="color:var(--text);">${_confEsc(m.autore_nome || m.autore_email)}</b> · ${_confQuando(m.created_at)}${m.modificato_il ? ' · corretto' : ''}</div>
-        <div style="white-space:pre-wrap;word-wrap:break-word;">${menz}${_confEsc(m.testo)}</div>${dafare}</div>`;
+        <div style="white-space:pre-wrap;word-wrap:break-word;">${menz}${_confLink(_confEsc(m.testo))}</div>${dafare}</div>`;
     }).join('') : '<div style="color:var(--muted);">Ancora nessun messaggio su questo caso.</div>';
     box.scrollTop = box.scrollHeight;
     supa('casi_letture?on_conflict=utente_email,ospite_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal',
@@ -4172,6 +4182,7 @@ async function _chatMostra() {
     giorno = g;
     let testo = _confEsc(m.testo);
     (m.menzioni || []).forEach(e => { const n = _confEsc(nomeDi(e)); testo = testo.split('@' + n).join(`<b style="color:#027eb5;">@${n}</b>`); });
+    testo = _confLink(testo);
     const dafare = m.da_fare ? (m.fatto_il
       ? `<div style="font-size:.74rem;color:#166534;margin-top:3px;">✅ Fatto da ${_confEsc(nomeDi(m.fatto_da))}</div>`
       : `<div style="font-size:.74rem;color:#92400e;margin-top:3px;">📌 Da fare${m.incaricato_email ? ': ' + _confEsc(nomeDi(m.incaricato_email)) : ''} <a href="#" onclick="event.preventDefault();_chatFatto('${m.id}')" style="margin-left:6px;">✓ Fatto</a></div>`) : '';
