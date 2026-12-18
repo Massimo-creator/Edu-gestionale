@@ -10,6 +10,11 @@ import { esitoAggiornabile, type EsitoRicorso, esitoRicorsoDaMail, testoEsito } 
 //    ricorso (sentenza del Tribunale), aggiorna l'esito nella scheda ospite (decisione del 03/11/2026).
 // 2) azione "chiudi": registra sulla scheda i PDF salvati su Drive e manda il riepilogo a Massimo.
 // In prova (dryRun) non scrive nulla: dice solo cosa farebbe.
+// 01/12/2026: per le mail senza appuntamento ("nessuna_azione") si salva in dettaglio il testo breve
+// della parte nuova della mail ("Testo: ..."), che il trigger chat_da_avvocati scrive nella chat dei casi.
+// 18/12/2026: i PDF con "sicid" nel nome si collegano come "sicid", quelli con "ricors" come "ricorso"
+// (prima finivano tutti come "decreto_tribunale"). "SOSPENSIVA ..." da solo resta atto del Tribunale:
+// di solito è il decreto del giudice sulla sospensione.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -36,6 +41,16 @@ function esc(s: string): string {
 function dataIt(iso: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "non indicata";
+}
+// Testo breve della parte nuova della mail, per la chat dei casi: senza saluti iniziali e firma, max 400 caratteri.
+function testoBreve(t: string): string {
+  const righe = String(t ?? "").replace(/\r/g, "").split("\n").map((r) => r.trim()).filter(Boolean);
+  const firma = /^(paola|avv\.?\s.*|avv\.?|studio legale.*|--|_{3,}.*)$/i;
+  const i = righe.findIndex((r) => firma.test(r));
+  const corpo = (i >= 0 ? righe.slice(0, i) : righe).filter((r) => !/^(buongiorno|buonasera|salve|ciao)[\s,!.]*$/i.test(r));
+  let s = corpo.join(" ").replace(/\s+/g, " ").trim();
+  if (s.length > 400) s = s.slice(0, 397) + "...";
+  return s;
 }
 
 const fmtRoma = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -263,6 +278,10 @@ Deno.serve(async (req: Request) => {
     }
     if (righeRicorso.length) righe.push(...(righe.length ? [""] : []), ...righeRicorso);
 
+    // Per la chat dei casi: le mail senza appuntamento né esito di ricorso portano il loro testo breve.
+    const breve = esito === "nessuna_azione" && ospite && !righeRicorso.length ? testoBreve(nuova) : "";
+    const dettaglio = breve ? `Testo: ${breve}` : righe.filter(Boolean).join("\n");
+
     // Si avvisa Massimo solo se c'è qualcosa da sapere: un appuntamento, un esito, un problema o allegati.
     const daAvvisare = esito !== "nessuna_azione" || allegati.length > 0 || righeRicorso.length > 0;
     if (!prova) {
@@ -275,7 +294,7 @@ Deno.serve(async (req: Request) => {
         ospite_id: ospite?.id ?? null,
         esito,
         appuntamento_id: appuntamentoId,
-        dettaglio: righe.filter(Boolean).join("\n"),
+        dettaglio,
       });
       if (e3 && e3.code === "23505") return risposta({ status: "ok", esito: "gia_elaborata" });
       if (e3) await traccia("errore", `registro mail non scritto: ${e3.message}`);
@@ -309,10 +328,14 @@ Deno.serve(async (req: Request) => {
     for (const f of file) {
       const nome = f.nome.toLowerCase();
       // Ogni PDF dell'avvocata va collegato alla scheda dell'ospite (decisione di Massimo, 03/11/2026):
-      // le convocazioni riconoscibili dal nome come convocazione, tutti gli altri come atto del Tribunale.
+      // SICID e ricorsi riconoscibili dal nome con la loro categoria (18/12/2026), le convocazioni come
+      // convocazione, tutti gli altri come atto del Tribunale.
       // Gli allegati che non sono PDF (immagini, documenti Word) restano solo su Drive.
-      const tipo = /udienz|audizion|fissazion|rinvio|convoc/.test(nome) ? "convocazione"
-        : /\.pdf$/.test(nome) ? "decreto_tribunale" : null;
+      const pdf = /\.pdf$/.test(nome);
+      const tipo = pdf && /sicid/.test(nome) ? "sicid"
+        : /udienz|audizion|fissazion|rinvio|convoc/.test(nome) ? "convocazione"
+        : pdf && /ricors/.test(nome) ? "ricorso"
+        : pdf ? "decreto_tribunale" : null;
       let nota = f.nuovo ? "salvato" : "era già presente, non duplicato";
       if (!prova && ospite && tipo) {
         const { error } = await supabase.from("pec_atti").insert({
