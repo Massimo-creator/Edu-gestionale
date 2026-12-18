@@ -3026,8 +3026,8 @@ async function caricaAppuntamentiOspiteCAS(ospiteId, ospiteNome) {
 }
 
 // --- Atti PEC (tabella pec_atti, scritta da pec-archivio): elenco nella scheda ospite e link nella convocazione ---
-const NOMI_ATTO_PEC = { decreto_commissione:'Decreto Commissione', decreto_tribunale:'Decreto Tribunale', convocazione:'Convocazione', annullamento:'Annullamento convocazione', revoca:'Revoca accoglienza', cessazione:'Cessazione accoglienza' };
-const ICONE_ATTO_PEC = { decreto_commissione:'⚖️', decreto_tribunale:'🏛️', convocazione:'📨', annullamento:'🚫', revoca:'⛔', cessazione:'⛔' };
+const NOMI_ATTO_PEC = { decreto_commissione:'Decreto Commissione', decreto_tribunale:'Decreto Tribunale', ricorso:'Ricorso al Tribunale', sicid:'SICID (ricorso pendente)', convocazione:'Convocazione', annullamento:'Annullamento convocazione', revoca:'Revoca accoglienza', cessazione:'Cessazione accoglienza' };
+const ICONE_ATTO_PEC = { decreto_commissione:'⚖️', decreto_tribunale:'🏛️', ricorso:'📝', sicid:'📎', convocazione:'📨', annullamento:'🚫', revoca:'⛔', cessazione:'⛔' };
 function _escAtto(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function _linkDocumentoAtto(url){
   // Solo link Drive: il valore arriva dalla funzione, ma si mostra come link solo se è davvero un documento Drive.
