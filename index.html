@@ -4021,6 +4021,14 @@ const _chatCSS = `
 .chat-mia{align-self:flex-end;background:#d9fdd3}
 .chat-altrui{align-self:flex-start;background:#fff}
 .chat-ora{font-size:.66rem;color:#667781;text-align:right;margin-top:2px}
+.chat-reag-btn{cursor:pointer;margin-right:8px;opacity:.35;font-size:.72rem;user-select:none}
+.chat-bolla:hover .chat-reag-btn{opacity:.9}
+.chat-reazioni{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chat-reaz{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1px 7px;font-size:.8rem;cursor:pointer;user-select:none}
+.chat-reaz-mia{background:#e0f2fe;border-color:#7dd3fc}
+#chat-reaz-pop{position:fixed;z-index:9999;display:none;flex-wrap:wrap;gap:2px;max-width:260px;background:#fff;border:1px solid var(--border);border-radius:22px;box-shadow:0 4px 16px rgba(0,0,0,.16);padding:5px 8px}
+#chat-reaz-pop span{font-size:1.35rem;cursor:pointer;padding:3px;border-radius:8px;line-height:1}
+#chat-reaz-pop span:hover{background:#f0f2f5}
 .chat-nonletti{background:#25d366;color:#fff;border-radius:10px;font-size:.7rem;font-weight:700;padding:1px 7px}
 #chat-menz-pop{position:absolute;bottom:100%;left:8px;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.12);max-height:180px;overflow-y:auto;min-width:180px;display:none;z-index:5}
 #chat-menz-pop div{padding:7px 12px;cursor:pointer;font-size:.85rem}
@@ -4174,6 +4182,9 @@ async function _chatMostra() {
   const colleghi = await _confListaColleghi();
   const nomeDi = e => (colleghi.find(c => c.email === String(e || '').toLowerCase()) || {}).nome || e;
   const io = _confEmail();
+  let reazioni = [];
+  try { if (msg.length) reazioni = (await supa(`casi_reazioni?messaggio_id=in.(${msg.map(m => m.id).join(',')})&order=created_at.asc`)) || []; } catch (e) {}
+  _chatReazioni = reazioni;
   let giorno = '';
   box.innerHTML = msg.length ? msg.map(m => {
     const mio = String(m.autore_email).toLowerCase() === io;
@@ -4188,7 +4199,8 @@ async function _chatMostra() {
       : `<div style="font-size:.74rem;color:#92400e;margin-top:3px;">📌 Da fare${m.incaricato_email ? ': ' + _confEsc(nomeDi(m.incaricato_email)) : ''} <a href="#" onclick="event.preventDefault();_chatFatto('${m.id}')" style="margin-left:6px;">✓ Fatto</a></div>`) : '';
     return sep + `<div class="chat-bolla ${mio ? 'chat-mia' : 'chat-altrui'}">` +
       (mio ? '' : `<div style="font-size:.74rem;font-weight:700;color:#027eb5;margin-bottom:1px;">${_confEsc(m.autore_nome || m.autore_email)}</div>`) +
-      `<div class="chat-txt">${testo}</div>${dafare}<div class="chat-ora">${new Date(m.created_at).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'})}</div></div>`;
+      `<div class="chat-txt">${testo}</div>${dafare}<div class="chat-ora"><span class="chat-reag-btn" title="Aggiungi una reazione" onclick="event.stopPropagation();_chatApriReazioni('${m.id}',this)">😊+</span>${new Date(m.created_at).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'})}</div>` +
+      _chatReazioniHtml(m.id, reazioni, io, nomeDi) + `</div>`;
   }).join('') : '<div style="margin:auto;color:#667781;font-size:.85rem;background:#fff;padding:8px 14px;border-radius:8px;">Nessun messaggio. Scrivi il primo ai colleghi su questo caso.</div>';
   box.scrollTop = box.scrollHeight;
   _chatLetture[_chatAperta] = new Date().toISOString();
@@ -4197,6 +4209,43 @@ async function _chatMostra() {
   supa('casi_letture?on_conflict=utente_email,ospite_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal',
     body: JSON.stringify({ utente_email: io, ospite_id: _chatAperta, letto_il: new Date().toISOString() }) })
     .then(() => _chatContaNonLetti()).catch(() => {});
+}
+
+// Reazioni con emoji sui messaggi
+const CHAT_EMOJI = ['👍','❤️','😂','😮','😢','🙏','👏','✅','👀','🔥','💪','😊'];
+let _chatReazioni = [];
+function _chatReazioniHtml(id, reazioni, io, nomeDi) {
+  const mie = reazioni.filter(r => r.messaggio_id === id);
+  if (!mie.length) return '';
+  const gruppi = {};
+  mie.forEach(r => { (gruppi[r.emoji] = gruppi[r.emoji] || []).push(r.utente_email); });
+  return `<div class="chat-reazioni">` + Object.entries(gruppi).map(([em, chi]) => {
+    const anchio = chi.some(e => String(e).toLowerCase() === io);
+    const nomi = chi.map(e => _confEsc(nomeDi(e))).join(', ');
+    return `<span class="chat-reaz${anchio ? ' chat-reaz-mia' : ''}" title="${nomi}" onclick="event.stopPropagation();_chatReagisci('${id}','${em}')">${em}${chi.length > 1 ? ' ' + chi.length : ''}</span>`;
+  }).join('') + `</div>`;
+}
+function _chatApriReazioni(id, el) {
+  let pop = document.getElementById('chat-reaz-pop');
+  if (!pop) {
+    pop = document.createElement('div'); pop.id = 'chat-reaz-pop';
+    document.body.appendChild(pop);
+    document.addEventListener('click', ev => { const p = document.getElementById('chat-reaz-pop'); if (p && !p.contains(ev.target)) p.style.display = 'none'; });
+  }
+  pop.innerHTML = CHAT_EMOJI.map(em => `<span onclick="event.stopPropagation();document.getElementById('chat-reaz-pop').style.display='none';_chatReagisci('${id}','${em}')">${em}</span>`).join('');
+  pop.style.display = 'flex';
+  const r = el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  pop.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : r.bottom + 6) + 'px';
+}
+async function _chatReagisci(id, emoji) {
+  const io = _confEmail();
+  const gia = _chatReazioni.find(r => r.messaggio_id === id && r.emoji === emoji && String(r.utente_email).toLowerCase() === io);
+  try {
+    if (gia) await supa(`casi_reazioni?id=eq.${gia.id}`, { method:'DELETE', prefer:'return=minimal' });
+    else await supa('casi_reazioni', { method:'POST', prefer:'return=minimal', body: JSON.stringify({ messaggio_id: id, utente_email: io, emoji }) });
+    await _chatMostra();
+  } catch (e) { alert('Reazione non salvata: ' + e.message); }
 }
 
 function _chatToggleDaFare() {
@@ -4271,6 +4320,7 @@ function _chatAscolta() {
     if (!_chatCanale && typeof supabaseClient !== 'undefined') {
       _chatCanale = supabaseClient.channel('chat-casi')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'casi_messaggi' }, () => _chatNovita())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'casi_reazioni' }, () => { if (_chatAperta && document.getElementById('chat-msg')) _chatMostra(); })
         .subscribe();
     }
   } catch (e) {}
