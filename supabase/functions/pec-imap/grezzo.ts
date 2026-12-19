@@ -71,9 +71,25 @@ export async function scaricaSorgente(host: string, utente: string, password: st
         if (chiusa >= 0) {
           const n = Number(dec.decode(buf.subarray(graffa + 8, chiusa)));
           const inizio = chiusa + 3;
-          while (buf.length < inizio + n) await leggi();
-          sorgente = buf.slice(inizio, inizio + n);
-          buf = buf.subarray(inizio + n);
+          // Il letterale si copia una sola volta in un buffer già della misura giusta
+          // (prima ogni pezzo ricopiava tutto il buffer: con le PEC grandi finiva il tempo CPU).
+          const out = new Uint8Array(n);
+          const gia = Math.min(n, buf.length - inizio);
+          out.set(buf.subarray(inizio, inizio + gia));
+          let pieno = gia;
+          let resto: Uint8Array = buf.subarray(inizio + gia);
+          const p = new Uint8Array(262144);
+          while (pieno < n) {
+            if (Date.now() > scadenza) throw new Error("tempo scaduto");
+            const letti = await conn.read(p);
+            if (letti === null) throw new Error("connessione chiusa");
+            const usa = Math.min(letti, n - pieno);
+            out.set(p.subarray(0, usa), pieno);
+            pieno += usa;
+            if (usa < letti) resto = p.slice(usa, letti);
+          }
+          sorgente = out;
+          buf = resto;
           break;
         }
       }

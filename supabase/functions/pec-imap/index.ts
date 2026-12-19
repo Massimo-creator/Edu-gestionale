@@ -14,7 +14,9 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const CASELLA = Deno.env.get("PEC_PROFUGHI_USER") ?? "profughi.metis@pec.it";
 const PASSWORD = Deno.env.get("PEC_PROFUGHI_PASSWORD") ?? "";
 const HOST = "imaps.pec.aruba.it";
-const MAX_PER_GIRO = 8;
+// Una PEC per giro: più PEC insieme (con i PDF) superavano il tempo CPU della funzione
+// e la lettura restava bloccata sempre sugli stessi messaggi. Le altre si leggono ai giri successivi.
+const MAX_PER_GIRO = Number(Deno.env.get("PEC_MAX_PER_GIRO") ?? 1);
 const MAX_STORICO = Number(Deno.env.get("PEC_MAX_STORICO") ?? 25);
 const FINE_STORICO = 3056; // ultimo UID presente quando è partito l'archivio automatico (08/10/2026)
 const CHIAVE_STORICO = `storico:${CASELLA}`;
@@ -194,9 +196,12 @@ Deno.serve(async (req: Request) => {
     uids.sort((a, b) => a - b);
     await client.logout();
     const messaggi = [];
+    tappa(`da leggere ${uids.length}: ${uids.join(",")}`);
     for (const uid of uids.slice(0, MAX_PER_GIRO)) {
       const sorgente = await scaricaSorgente(HOST, CASELLA, PASSWORD, uid);
+      tappa(`scaricato ${uid}: ${sorgente ? sorgente.length : 0} byte`);
       const pec = sorgente ? await apriPec(sorgente) : null;
+      tappa(`letto ${uid}`);
       messaggi.push(pec ? { uid, ...pec } : { uid, saltato: true });
     }
     await battito("ok", `${uids.length} nuove`);
