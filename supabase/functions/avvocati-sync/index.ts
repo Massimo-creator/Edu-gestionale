@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Ospite, ospitiNelTesto } from "./abbina.ts";
 import { leggiMail, parteNuova } from "./leggi.ts";
+import { etichettaAllegato } from "./etichetta.ts";
 import { esitoAggiornabile, type EsitoRicorso, esitoRicorsoDaMail, testoEsito } from "./ricorso.ts";
 
 // Sincronizzazione delle mail dell'avv. Paola Urbinati (decisione di Massimo, 01/11/2026).
@@ -15,6 +16,7 @@ import { esitoAggiornabile, type EsitoRicorso, esitoRicorsoDaMail, testoEsito } 
 // 18/12/2026: i PDF con "sicid" nel nome si collegano come "sicid", quelli con "ricors" come "ricorso"
 // (prima finivano tutti come "decreto_tribunale"). "SOSPENSIVA ..." da solo resta atto del Tribunale:
 // di solito è il decreto del giudice sulla sospensione.
+// 26/12/2026: delega, ricevute di deposito, screening e nomi non riconosciuti sono "documento_avvocato".
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -326,16 +328,10 @@ Deno.serve(async (req: Request) => {
 
     const allegatiRighe: string[] = [];
     for (const f of file) {
-      const nome = f.nome.toLowerCase();
-      // Ogni PDF dell'avvocata va collegato alla scheda dell'ospite (decisione di Massimo, 03/11/2026):
-      // SICID e ricorsi riconoscibili dal nome con la loro categoria (18/12/2026), le convocazioni come
-      // convocazione, tutti gli altri come atto del Tribunale.
+      // Ogni PDF dell'avvocata va collegato alla scheda dell'ospite (decisione di Massimo, 03/11/2026),
+      // con l'etichetta letta dal nome del file (etichetta.ts).
       // Gli allegati che non sono PDF (immagini, documenti Word) restano solo su Drive.
-      const pdf = /\.pdf$/.test(nome);
-      const tipo = pdf && /sicid/.test(nome) ? "sicid"
-        : /udienz|audizion|fissazion|rinvio|convoc/.test(nome) ? "convocazione"
-        : pdf && /ricors/.test(nome) ? "ricorso"
-        : pdf ? "decreto_tribunale" : null;
+      const tipo = etichettaAllegato(f.nome, decisioneMail !== null);
       let nota = f.nuovo ? "salvato" : "era già presente, non duplicato";
       if (!prova && ospite && tipo) {
         const { error } = await supabase.from("pec_atti").insert({

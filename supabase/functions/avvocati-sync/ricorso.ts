@@ -13,7 +13,7 @@ export type EsitoRicorso = {
 };
 
 function normale(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ");
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ");
 }
 
 function frasi(testo: string): string[] {
