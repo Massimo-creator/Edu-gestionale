@@ -3691,13 +3691,15 @@ async function salvaTurnoCAS() {
 
 // ── REPERIBILITÀ: fino a tre operatori per giorno (posto 1, 2, 3), tre righe in fondo ai turni ──
 let _repData = null, _repPosto = 1;
+// Chi può essere reperibile: gli operatori dei turni più Simona (che non ha una riga nei turni).
+const OPERATORI_REPERIBILITA = OPERATORI_CAS.concat([{nome:'Simona', email:'s.demartino@coopmetis.com'}]);
 async function apriReperibilitaCAS(data, posto = 1) {
   _repData = data; _repPosto = posto;
   let r = null;
   try { r = ((await supa(`reperibilita_cas?data=eq.${data}&posto=eq.${posto}&limit=1`)) || [])[0] || null; } catch(e) {}
   document.getElementById('rep-modal-title').textContent = `Reperibilità ${posto} · ${new Date(data+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'2-digit',month:'long'})}`;
   const sel = document.getElementById('rep-operatore');
-  sel.innerHTML = '<option value="">— Nessuno —</option>' + OPERATORI_CAS.map(o=>`<option value="${o.email}" ${r&&r.operatore_email===o.email?'selected':''}>${o.nome}</option>`).join('');
+  sel.innerHTML = '<option value="">— Nessuno —</option>' + OPERATORI_REPERIBILITA.map(o=>`<option value="${o.email}" ${r&&r.operatore_email===o.email?'selected':''}>${o.nome}</option>`).join('');
   document.getElementById('rep-note').value = r && r.note ? r.note : '';
   openModal('modal-reperibilita-cas');
 }
@@ -3712,7 +3714,7 @@ async function salvaReperibilitaCAS() {
     if (!email) {
       await supa(`reperibilita_cas?data=eq.${_repData}&posto=eq.${_repPosto}`, {method:'DELETE', prefer:'return=minimal'});
     } else {
-      const op = OPERATORI_CAS.find(o=>o.email===email);
+      const op = OPERATORI_REPERIBILITA.find(o=>o.email===email);
       await supa('reperibilita_cas?on_conflict=data,posto', {method:'POST', prefer:'resolution=merge-duplicates,return=representation',
         body: JSON.stringify({ data:_repData, posto:_repPosto, operatore_email:email, operatore_nome:op?op.nome:email, note, aggiornato_il:new Date().toISOString() })});
     }
