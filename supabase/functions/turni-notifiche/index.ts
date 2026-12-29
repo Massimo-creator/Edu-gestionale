@@ -73,12 +73,12 @@ Deno.serve(async (req: Request) => {
   const pubblicati = new Set((pub ?? []).filter((p) => p.pubblicato).map((p) => `${p.anno}-${p.mese}`));
   const mesePubblicato = (d: string) => { const [a, m] = d.split("-"); return pubblicati.has(`${Number(a)}-${Number(m)}`); };
 
-  // Stato iniziale e finale per ogni giorno (operatore + data, oppure reperibilità + data)
+  // Stato iniziale e finale per ogni giorno (operatore + data, oppure reperibilità + posto 1-3 + data)
   const perCella = new Map<string, { genere: Voce["genere"]; data: string; nome: string; prima: string | null; dopo: string | null }>();
   const autori = new Set<string>();
   for (const v of voci) {
     if (!mesePubblicato(v.data)) continue;
-    const chiave = v.genere === "turno" ? `t|${v.operatore_email}|${v.data}` : `r|${v.data}`;
+    const chiave = v.genere === "turno" ? `t|${v.operatore_email}|${v.data}` : `r|${v.operatore_nome ?? "1"}|${v.data}`;
     const c = perCella.get(chiave);
     if (c) { c.dopo = v.dopo; if (v.operatore_nome) c.nome = v.operatore_nome; }
     else perCella.set(chiave, { genere: v.genere, data: v.data, nome: v.operatore_nome ?? "", prima: v.prima, dopo: v.dopo });
@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
       const quando = i === j ? `${giornoSett(primo.data)} ${ggmm(primo.data)}` : `dal ${ggmm(primo.data)} al ${ggmm(ultimo.data)}`;
       const testo = genere === "turno"
         ? `<b>${esc(primo.nome)}</b>, ${quando}: ${esc(cambio(primo.prima, primo.dopo))}`
-        : `<b>Reperibilità</b> ${quando}: ${esc(primo.prima && primo.dopo ? `da ${primo.prima} a ${primo.dopo}` : primo.dopo ?? `tolta (era ${primo.prima})`)}`;
+        : `<b>Reperibilità${primo.nome ? " " + esc(primo.nome) : ""}</b> ${quando}: ${esc(primo.prima && primo.dopo ? `da ${primo.prima} a ${primo.dopo}` : primo.dopo ?? `tolta (era ${primo.prima})`)}`;
       righe.push({ genere, testo, mese: primo.data.slice(0, 7) });
       i = j + 1;
     }
